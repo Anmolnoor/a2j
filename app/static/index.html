@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="/static/dashboard.css" />
+    <title>Application Dashboard</title>
+  </head>
+  <body>
+    <div class="dashboard-layout">
+      <aside class="sidebar" aria-label="Primary navigation">
+        <div class="sidebar-brand">
+          <span class="brand-mark" aria-hidden="true">JA</span>
+          <div>
+            <h1>Application Dashboard</h1>
+            <p>Job workflow</p>
+          </div>
+        </div>
+        <nav class="side-nav" aria-label="Dashboard pages">
+          <button class="side-nav-button active" type="button" data-page-target="overview" aria-current="page">Overview</button>
+          <button class="side-nav-button" type="button" data-page-target="applications">Applications</button>
+          <button class="side-nav-button" type="button" data-page-target="details">Job Details</button>
+        </nav>
+        <div class="sidebar-footer">
+          <span>Workspace</span>
+          <strong>Local files</strong>
+        </div>
+      </aside>
+
+      <main class="app-shell">
+        <header class="topbar">
+          <div class="topbar-context">
+            <p id="serviceStatus">Checking service...</p>
+            <div class="nav-job" aria-label="Current working job">
+              <span>Working job</span>
+              <strong id="navCurrentJobName">No job processing</strong>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <button id="testAiButton" type="button">Test AI</button>
+            <button id="newApplicationButton" type="button">New</button>
+            <button id="processWishlistButton" type="button">Prepare Wishlist</button>
+            <button id="exportButton" type="button">Export JSON</button>
+            <button id="clearWorkspaceButton" class="danger" type="button">Clear Workspace</button>
+            <label class="import-control">
+              Import JSON
+              <input id="importInput" type="file" accept="application/json,.json" />
+            </label>
+          </div>
+        </header>
+
+        <section id="overviewPage" class="page active" data-page-panel="overview">
+          <section class="stats-grid" aria-label="Application stats">
+            <article>
+              <span>Total</span>
+              <strong id="totalStat">0</strong>
+            </article>
+            <article>
+              <span>Wishlist</span>
+              <strong id="wishlistStat">0</strong>
+            </article>
+            <article>
+              <span>Ready to Apply</span>
+              <strong id="readyStat">0</strong>
+            </article>
+            <article>
+              <span>Follow-ups Due</span>
+              <strong id="followUpStat">0</strong>
+            </article>
+          </section>
+
+          <section id="currentWorkPanel" class="current-work" aria-label="Current work">
+            <div class="current-work-main">
+              <span>Current Work</span>
+              <strong id="currentWorkTitle">No job processing</strong>
+              <p id="currentWorkMeta">Save a wishlist job to start resume and cover letter generation.</p>
+              <div id="currentWorkLoader" class="current-work-loading" role="status" hidden>
+                <span class="loader-dot" aria-hidden="true"></span>
+                <span id="currentWorkLoadingText">Working...</span>
+              </div>
+            </div>
+            <div class="current-work-side">
+              <span id="currentWorkStatus" class="status-pill">Idle</span>
+              <div id="currentWorkDocs" class="link-row">
+                <span class="muted">No documents yet.</span>
+              </div>
+            </div>
+            <ol id="activityLog" class="activity-log">
+              <li>Waiting for work.</li>
+            </ol>
+          </section>
+        </section>
+
+        <section id="applicationsPage" class="page" data-page-panel="applications" hidden>
+          <section class="table-pane" aria-label="Application list">
+            <form id="filterForm" class="filters">
+              <label>
+                Search
+                <input id="queryFilter" name="query" type="search" placeholder="Company, role, notes" />
+              </label>
+              <label>
+                Company
+                <input id="companyFilter" name="company" type="search" />
+              </label>
+              <label>
+                Role
+                <input id="roleFilter" name="role" type="search" />
+              </label>
+              <label>
+                Status
+                <select id="statusFilter" name="status">
+                  <option value="">All</option>
+                  <option value="wishlist">Wishlist</option>
+                  <option value="ready_to_apply">Ready to Apply</option>
+                  <option value="applied">Applied</option>
+                  <option value="interviewing">Interviewing</option>
+                  <option value="offer">Offer</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </label>
+              <label>
+                From
+                <input id="fromDateFilter" name="fromDate" type="date" />
+              </label>
+              <label>
+                To
+                <input id="toDateFilter" name="toDate" type="date" />
+              </label>
+              <button id="clearFiltersButton" class="filter-clear-button" type="button">Clear</button>
+            </form>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Company</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Applied</th>
+                    <th>Follow-up</th>
+                    <th>Documents</th>
+                    <th>Application</th>
+                  </tr>
+                </thead>
+                <tbody id="applicationRows">
+                  <tr>
+                    <td colspan="7">No applications yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <section id="detailsPage" class="page detail-page" data-page-panel="details" hidden>
+          <aside id="detailPanel" class="detail-pane" aria-label="Application detail">
+            <div class="detail-header">
+              <div>
+                <h2 id="detailTitle">New application</h2>
+                <p id="detailSubtitle">Create a record or select an existing row.</p>
+              </div>
+              <button id="deleteButton" class="danger" type="button" disabled>Delete</button>
+            </div>
+
+            <form id="applicationForm" class="application-form">
+              <input id="recordId" name="id" type="hidden" />
+              <label>
+                Company
+                <input id="companyInput" name="company" placeholder="Auto-filled from job description if blank" />
+              </label>
+              <label>
+                Role
+                <input id="roleInput" name="role" placeholder="Auto-filled from job description if blank" />
+              </label>
+              <label>
+                Status
+                <select id="statusInput" name="status">
+                  <option value="wishlist">Wishlist</option>
+                  <option value="ready_to_apply">Ready to Apply</option>
+                  <option value="applied">Applied</option>
+                  <option value="interviewing">Interviewing</option>
+                  <option value="offer">Offer</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </label>
+              <label>
+                Application URL
+                <input id="applicationUrlInput" name="applicationUrl" type="url" placeholder="https://..." />
+              </label>
+              <label>
+                Resume link or path
+                <input id="resumeUrlInput" name="resumeUrl" placeholder="/Users/.../resume.pdf or https://..." />
+              </label>
+              <label>
+                Cover letter link or path
+                <input id="coverLetterUrlInput" name="coverLetterUrl" placeholder="/Users/.../cover-letter.pdf or https://..." />
+              </label>
+              <div class="two-col">
+                <label>
+                  Applied date
+                  <input id="appliedDateInput" name="appliedDate" type="date" />
+                </label>
+                <label>
+                  Next follow-up
+                  <input id="nextFollowUpDateInput" name="nextFollowUpDate" type="date" />
+                </label>
+              </div>
+              <div class="two-col">
+                <label>
+                  Location
+                  <input id="locationInput" name="location" />
+                </label>
+                <label>
+                  Salary range
+                  <input id="salaryRangeInput" name="salaryRange" />
+                </label>
+              </div>
+              <label>
+                Source
+                <input id="sourceInput" name="source" placeholder="Company site, referral, LinkedIn" />
+              </label>
+              <label>
+                Job description / notes
+                <textarea id="notesInput" name="notes" rows="7" placeholder="Paste the job description to auto-build an ATS package for wishlist records."></textarea>
+              </label>
+              <section class="document-actions" aria-label="Document actions">
+                <button data-document="applicationUrl" type="button">Open Application</button>
+                <button data-document="resumeUrl" type="button">Open Resume</button>
+                <button data-document="coverLetterUrl" type="button">Open Cover Letter</button>
+                <button data-download="resumeUrl" type="button">Download Resume</button>
+                <button data-download="coverLetterUrl" type="button">Download Cover Letter</button>
+                <button data-copy="resumeUrl" type="button">Copy Resume Path</button>
+                <button data-copy="coverLetterUrl" type="button">Copy Cover Path</button>
+              </section>
+              <button class="primary" type="submit">Save Application</button>
+            </form>
+          </aside>
+        </section>
+      </main>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script src="/static/dashboard.js?v=20260606-no-auto"></script>
+  </body>
+</html>

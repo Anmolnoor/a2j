@@ -1,0 +1,14 @@
+services:
+  job-assistant-service:
+    build: .
+    container_name: job-assistant-service
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      JOB_WORKSPACE: /workspace
+      TZ: ${TZ:-America/Vancouver}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-https://ollama.com/api}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-glm-5.1:cloud}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+    volumes:
+      - ./job-workspace:/workspace

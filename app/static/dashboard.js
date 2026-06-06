@@ -1,0 +1,572 @@
+const API_BASE = "";
+const statuses = ["wishlist", "ready_to_apply", "applied", "interviewing", "offer", "rejected", "closed"];
+
+let applications = [];
+let selectedId = "";
+let workingApplication = null;
+let toastTimer = null;
+let activityLog = [];
+let processingWishlist = false;
+
+const els = {
+  serviceStatus: document.getElementById("serviceStatus"),
+  totalStat: document.getElementById("totalStat"),
+  wishlistStat: document.getElementById("wishlistStat"),
+  readyStat: document.getElementById("readyStat"),
+  followUpStat: document.getElementById("followUpStat"),
+  currentWorkPanel: document.getElementById("currentWorkPanel"),
+  currentWorkTitle: document.getElementById("currentWorkTitle"),
+  currentWorkMeta: document.getElementById("currentWorkMeta"),
+  currentWorkStatus: document.getElementById("currentWorkStatus"),
+  currentWorkDocs: document.getElementById("currentWorkDocs"),
+  currentWorkLoader: document.getElementById("currentWorkLoader"),
+  currentWorkLoadingText: document.getElementById("currentWorkLoadingText"),
+  navCurrentJobName: document.getElementById("navCurrentJobName"),
+  pageButtons: document.querySelectorAll("[data-page-target]"),
+  pagePanels: document.querySelectorAll("[data-page-panel]"),
+  activityLog: document.getElementById("activityLog"),
+  applicationRows: document.getElementById("applicationRows"),
+  filterForm: document.getElementById("filterForm"),
+  applicationForm: document.getElementById("applicationForm"),
+  detailTitle: document.getElementById("detailTitle"),
+  detailSubtitle: document.getElementById("detailSubtitle"),
+  deleteButton: document.getElementById("deleteButton"),
+  testAiButton: document.getElementById("testAiButton"),
+  newApplicationButton: document.getElementById("newApplicationButton"),
+  processWishlistButton: document.getElementById("processWishlistButton"),
+  clearFiltersButton: document.getElementById("clearFiltersButton"),
+  clearWorkspaceButton: document.getElementById("clearWorkspaceButton"),
+  exportButton: document.getElementById("exportButton"),
+  importInput: document.getElementById("importInput"),
+  toast: document.getElementById("toast"),
+};
+
+async function api(path, options = {}) {
+  const response = await fetch(`${API_BASE}${path}`, options);
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Request failed: ${response.status}`);
+  }
+  return response.json();
+}
+
+function formValues(form) {
+  return Object.fromEntries(new FormData(form).entries());
+}
+
+function trackerQuery() {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(formValues(els.filterForm))) {
+    if (value) {
+      params.set(key, value);
+    }
+  }
+  return params.toString() ? `?${params}` : "";
+}
+
+async function loadApplications(options = {}) {
+  const data = await api(`/api/tracker/applications${trackerQuery()}`);
+  applications = data.applications || [];
+  renderStats();
+  renderTable();
+  if (selectedId) {
+    const selected = applications.find((item) => item.id === selectedId);
+    if (selected) {
+      fillForm(selected);
+    }
+  }
+  els.serviceStatus.textContent = "Service ready";
+  if (workingApplication && workingApplication.id) {
+    workingApplication = applications.find((item) => item.id === workingApplication.id) || workingApplication;
+  }
+  renderCurrentWork(workingApplication);
+  if (options.processWishlist === true) {
+    processWishlistRecords().catch((error) => {
+      recordActivity(`Wishlist processing failed: ${error.message}`);
+      toast(error.message);
+    });
+  }
+}
+
+function renderStats() {
+  const today = new Date().toISOString().slice(0, 10);
+  const hasWishlist = applications.some((item) => item.status === "wishlist");
+  els.totalStat.textContent = applications.length;
+  els.wishlistStat.textContent = applications.filter((item) => item.status === "wishlist").length;
+  els.readyStat.textContent = applications.filter((item) => item.status === "ready_to_apply").length;
+  els.followUpStat.textContent = applications.filter((item) => item.nextFollowUpDate && item.nextFollowUpDate <= today).length;
+  els.processWishlistButton.disabled = processingWishlist || !hasWishlist;
+}
+
+function renderTable() {
+  els.applicationRows.innerHTML = "";
+  if (!applications.length) {
+    const row = document.createElement("tr");
+    row.innerHTML = '<td colspan="7" class="muted">No applications match the current filters.</td>';
+    els.applicationRows.append(row);
+    return;
+  }
+
+  for (const application of applications) {
+    const row = document.createElement("tr");
+    if (application.id === selectedId) {
+      row.className = "selected";
+    }
+    row.innerHTML = `
+      <td><strong>${escapeHtml(application.company || "Unknown company")}</strong><div class="muted">${escapeHtml(application.location || "")}</div></td>
+      <td>${escapeHtml(application.role || "Unknown role")}<div class="muted">${escapeHtml(application.salaryRange || "")}</div></td>
+      <td><span class="status-pill status-${escapeHtml(application.status)}">${escapeHtml(formatStatus(application.status))}</span></td>
+      <td>${escapeHtml(application.appliedDate || "")}</td>
+      <td>${escapeHtml(application.nextFollowUpDate || "")}</td>
+      <td><div class="link-row">${documentButton("Resume", application.resumeUrl)}${documentButton("Cover", application.coverLetterUrl)}</div></td>
+      <td><div class="link-row">${documentButton("Open", application.applicationUrl)}</div></td>
+    `;
+    row.addEventListener("click", () => selectApplication(application.id));
+    els.applicationRows.append(row);
+  }
+}
+
+function documentButton(label, value) {
+  if (!value) {
+    return '<span class="muted">-</span>';
+  }
+  return `<button type="button" data-open-value="${escapeHtml(value)}">${label}</button>`;
+}
+
+function selectApplication(id) {
+  const application = applications.find((item) => item.id === id);
+  if (!application) {
+    return;
+  }
+  selectedId = id;
+  fillForm(application);
+  renderTable();
+  showPage("details");
+  recordActivity(`Selected ${application.company || "job"}${application.role ? ` - ${application.role}` : ""}`);
+}
+
+function fillForm(application) {
+  for (const [key, value] of Object.entries(application)) {
+    const input = els.applicationForm.elements[key];
+    if (input) {
+      input.value = value || "";
+    }
+  }
+  els.detailTitle.textContent = application.company || "Application detail";
+  els.detailSubtitle.textContent = application.role || "No role set";
+  els.deleteButton.disabled = !application.id;
+}
+
+function resetForm() {
+  selectedId = "";
+  els.applicationForm.reset();
+  els.applicationForm.elements.status.value = "wishlist";
+  els.applicationForm.elements.id.value = "";
+  els.detailTitle.textContent = "New application";
+  els.detailSubtitle.textContent = "Create a record or select an existing row.";
+  els.deleteButton.disabled = true;
+  renderTable();
+  showPage("details");
+  recordActivity("Started a new application record");
+}
+
+async function saveApplication(event) {
+  event.preventDefault();
+  const payload = formValues(els.applicationForm);
+  const id = payload.id;
+  const path = id ? `/api/tracker/applications/${encodeURIComponent(id)}` : "/api/tracker/applications";
+  const method = id ? "PUT" : "POST";
+  setWorkingApplication({
+    ...payload,
+    status: payload.status || "wishlist",
+  });
+  recordActivity(id ? "Updating application record" : "Saving wishlist job");
+  setCurrentWorkLoading(true, id ? "Updating application..." : "Saving job...");
+  try {
+    const saved = await api(path, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    selectedId = saved.id;
+    setWorkingApplication(saved);
+    recordActivity(saved.status === "ready_to_apply" ? "Resume and cover letter are ready" : "Application saved to wishlist");
+    toast(saved.status === "ready_to_apply" ? "Application package ready" : "Application saved to wishlist");
+    await loadApplications();
+  } finally {
+    setCurrentWorkLoading(false);
+  }
+}
+
+async function processWishlistRecords() {
+  const pendingWishlist = applications.find((item) => item.status === "wishlist");
+  if (processingWishlist || !pendingWishlist) {
+    return;
+  }
+  processingWishlist = true;
+  setWorkingApplication(pendingWishlist);
+  setCurrentWorkLoading(true, "Preparing wishlist jobs...");
+  recordActivity("Processing wishlist jobs");
+  try {
+    const result = await api("/api/application-workflows/process-wishlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ template: "ats-basic" }),
+    });
+    if (result.status === "running") {
+      recordActivity("Wishlist processor is already running");
+    }
+    await pollWishlistProcessing();
+  } finally {
+    processingWishlist = false;
+    setCurrentWorkLoading(false);
+  }
+}
+
+async function pollWishlistProcessing() {
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    await delay(2500);
+    await loadApplications({ processWishlist: false });
+    const status = await api("/api/application-workflows/process-wishlist");
+    if (status.last_error) {
+      throw new Error(status.last_error);
+    }
+    const pendingWishlist = applications.find((item) => item.status === "wishlist");
+    if (!pendingWishlist) {
+      const processed = status.last_result && Number(status.last_result.processed_count || 0);
+      const preparedRecord = status.last_result && status.last_result.records && status.last_result.records[0];
+      if (preparedRecord) {
+        setWorkingApplication(preparedRecord);
+      }
+      recordActivity(processed ? `Prepared ${processed} wishlist job${processed === 1 ? "" : "s"}` : "Wishlist jobs are ready");
+      toast("Wishlist package ready");
+      return;
+    }
+    setWorkingApplication(pendingWishlist);
+    setCurrentWorkLoading(true, "Preparing wishlist jobs...");
+    if (status.status === "idle") {
+      recordActivity("Wishlist processor stopped with pending jobs");
+      return;
+    }
+  }
+  recordActivity("Wishlist processor is still running");
+}
+
+function delay(ms) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+async function deleteApplication() {
+  const id = els.applicationForm.elements.id.value;
+  if (!id) {
+    return;
+  }
+  const confirmed = window.confirm("Delete this application record?");
+  if (!confirmed) {
+    return;
+  }
+  await api(`/api/tracker/applications/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (workingApplication && workingApplication.id === id) {
+    setWorkingApplication(null);
+  }
+  resetForm();
+  recordActivity("Deleted application record");
+  toast("Application deleted");
+  await loadApplications();
+}
+
+function currentApplication() {
+  return workingApplication;
+}
+
+function renderCurrentWork(application = currentApplication()) {
+  if (!application) {
+    els.currentWorkTitle.textContent = "No job processing";
+    els.navCurrentJobName.textContent = "No job processing";
+    els.currentWorkMeta.textContent = "Save a wishlist job to start resume and cover letter generation.";
+    els.currentWorkStatus.textContent = "Idle";
+    els.currentWorkStatus.className = "status-pill";
+    els.currentWorkDocs.innerHTML = '<span class="muted">No documents yet.</span>';
+    renderActivityLog();
+    return;
+  }
+
+  const company = application.company || "Unknown company";
+  const role = application.role || "Unknown role";
+  const meta = [application.location, application.salaryRange, application.source].filter(Boolean).join(" · ");
+  els.currentWorkTitle.textContent = `${company} - ${role}`;
+  els.navCurrentJobName.textContent = `${company} - ${role}`;
+  els.currentWorkMeta.textContent = meta || application.applicationUrl || "Working from saved job details.";
+  els.currentWorkStatus.textContent = formatStatus(application.status);
+  els.currentWorkStatus.className = `status-pill status-${escapeHtml(application.status)}`;
+  els.currentWorkDocs.innerHTML = `${documentButton("Resume", application.resumeUrl)}${documentButton("Cover", application.coverLetterUrl)}${documentButton("Application", application.applicationUrl)}`;
+  renderActivityLog();
+}
+
+function setWorkingApplication(application) {
+  workingApplication = application || null;
+  renderCurrentWork(workingApplication);
+}
+
+function showPage(target) {
+  for (const panel of els.pagePanels) {
+    const isActive = panel.dataset.pagePanel === target;
+    panel.hidden = !isActive;
+    panel.classList.toggle("active", isActive);
+  }
+  for (const button of els.pageButtons) {
+    const isActive = button.dataset.pageTarget === target;
+    button.classList.toggle("active", isActive);
+    if (isActive) {
+      button.setAttribute("aria-current", "page");
+    } else {
+      button.removeAttribute("aria-current");
+    }
+  }
+}
+
+function setCurrentWorkLoading(isLoading, message = "Working...") {
+  els.currentWorkPanel.classList.toggle("is-working", isLoading);
+  els.currentWorkLoader.hidden = !isLoading;
+  if (message) {
+    els.currentWorkLoadingText.textContent = message;
+  }
+}
+
+function recordActivity(message) {
+  const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  activityLog = [`${time} ${message}`, ...activityLog].slice(0, 4);
+  renderActivityLog();
+}
+
+function renderActivityLog() {
+  if (!activityLog.length) {
+    els.activityLog.innerHTML = "<li>Waiting for work.</li>";
+    return;
+  }
+  els.activityLog.innerHTML = activityLog.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+}
+
+function openDocumentValue(value) {
+  if (!value) {
+    toast("No link or path saved");
+    return;
+  }
+  const target = normalizeDocumentTarget(value);
+  window.open(target, "_blank", "noopener,noreferrer");
+}
+
+function normalizeDocumentTarget(value) {
+  const trimmed = value.trim();
+  if (/^https?:\/\//i.test(trimmed) || /^file:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  if (trimmed.startsWith("/workspace/")) {
+    return trimmed;
+  }
+  if (trimmed.startsWith("/")) {
+    return `file://${encodeURI(trimmed)}`;
+  }
+  return trimmed;
+}
+
+function downloadDocumentValue(value) {
+  if (!value) {
+    toast("No link or path saved");
+    return;
+  }
+  const target = normalizeDocumentTarget(value);
+  const link = document.createElement("a");
+  link.href = target;
+  link.download = fileNameFromPath(value);
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.click();
+}
+
+function fileNameFromPath(value) {
+  const trimmed = value.trim();
+  const path = trimmed.split("?")[0].split("#")[0];
+  const filename = path.split("/").filter(Boolean).pop();
+  return filename || "document";
+}
+
+function formatStatus(status) {
+  if (status === "ready_to_apply") {
+    return "Ready to Apply";
+  }
+  return String(status || "wishlist")
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+async function copyDocumentPath(fieldName) {
+  const value = els.applicationForm.elements[fieldName].value;
+  if (!value) {
+    toast("No path saved");
+    return;
+  }
+  await navigator.clipboard.writeText(value);
+  toast("Path copied");
+}
+
+function handleDocumentAction(event) {
+  const openButton = event.target.closest("[data-open-value]");
+  if (openButton) {
+    event.stopPropagation();
+    openDocumentValue(openButton.dataset.openValue);
+    return;
+  }
+
+  const documentButtonEl = event.target.closest("[data-document]");
+  if (documentButtonEl) {
+    openDocumentValue(els.applicationForm.elements[documentButtonEl.dataset.document].value);
+    return;
+  }
+
+  const downloadButton = event.target.closest("[data-download]");
+  if (downloadButton) {
+    downloadDocumentValue(els.applicationForm.elements[downloadButton.dataset.download].value);
+    return;
+  }
+
+  const copyButton = event.target.closest("[data-copy]");
+  if (copyButton) {
+    copyDocumentPath(copyButton.dataset.copy).catch((error) => toast(error.message));
+  }
+}
+
+async function exportApplications() {
+  const exported = await api("/api/tracker/applications/export");
+  const data = JSON.stringify(exported, null, 2);
+  const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `job-applications-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+async function importApplications(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) {
+    return;
+  }
+  const parsed = JSON.parse(await file.text());
+  const payload = Array.isArray(parsed) ? { applications: parsed } : parsed;
+  await api("/api/tracker/applications/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  selectedId = "";
+  resetForm();
+  recordActivity("Imported application records");
+  toast("Applications imported");
+  await loadApplications();
+  event.target.value = "";
+}
+
+function clearFilters() {
+  els.filterForm.reset();
+  loadApplications().catch((error) => showServiceError(error));
+}
+
+async function clearWorkspace() {
+  const confirmed = window.confirm("Clear all resumes, applications, generated documents, and local workspace files?");
+  if (!confirmed) {
+    return;
+  }
+  els.clearWorkspaceButton.disabled = true;
+  try {
+    await api("/api/workspace", { method: "DELETE" });
+    applications = [];
+    selectedId = "";
+    workingApplication = null;
+    processingWishlist = false;
+    activityLog = [];
+    els.filterForm.reset();
+    els.applicationForm.reset();
+    els.applicationForm.elements.status.value = "wishlist";
+    els.applicationForm.elements.id.value = "";
+    els.detailTitle.textContent = "New application";
+    els.detailSubtitle.textContent = "Create a record or select an existing row.";
+    els.deleteButton.disabled = true;
+    setCurrentWorkLoading(false);
+    renderStats();
+    renderTable();
+    renderCurrentWork(null);
+    showPage("overview");
+    recordActivity("Workspace cleared");
+    els.serviceStatus.textContent = "Workspace cleared";
+    toast("Workspace cleared");
+    await loadApplications({ processWishlist: false });
+  } finally {
+    els.clearWorkspaceButton.disabled = false;
+  }
+}
+
+async function testAi() {
+  els.testAiButton.disabled = true;
+  els.serviceStatus.textContent = "Testing AI...";
+  recordActivity("Testing AI provider");
+  try {
+    const result = await api("/api/doctor/ai");
+    const target = [result.model, result.base_url].filter(Boolean).join(" at ");
+    const message =
+      result.status === "ok"
+        ? `AI ready: ${target}`
+        : `AI check failed: ${target || "provider"} - ${result.message || "provider unavailable"}`;
+    els.serviceStatus.textContent = message;
+    recordActivity(message);
+    toast(message);
+  } finally {
+    els.testAiButton.disabled = false;
+  }
+}
+
+function showServiceError(error) {
+  els.serviceStatus.textContent = "Start Docker service";
+  toast(error.message);
+}
+
+function toast(message) {
+  window.clearTimeout(toastTimer);
+  els.toast.textContent = message;
+  els.toast.classList.add("visible");
+  toastTimer = window.setTimeout(() => els.toast.classList.remove("visible"), 2200);
+}
+
+function escapeHtml(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+els.filterForm.addEventListener("input", () => loadApplications().catch((error) => showServiceError(error)));
+els.filterForm.addEventListener("change", () => loadApplications().catch((error) => showServiceError(error)));
+els.applicationForm.addEventListener("submit", (event) => saveApplication(event).catch((error) => toast(error.message)));
+els.deleteButton.addEventListener("click", () => deleteApplication().catch((error) => toast(error.message)));
+els.testAiButton.addEventListener("click", () => testAi().catch((error) => showServiceError(error)));
+els.newApplicationButton.addEventListener("click", resetForm);
+els.processWishlistButton.addEventListener("click", () => processWishlistRecords().catch((error) => toast(error.message)));
+els.clearFiltersButton.addEventListener("click", clearFilters);
+els.clearWorkspaceButton.addEventListener("click", () => clearWorkspace().catch((error) => toast(error.message)));
+els.exportButton.addEventListener("click", () => exportApplications().catch((error) => toast(error.message)));
+els.importInput.addEventListener("change", (event) => importApplications(event).catch((error) => toast(error.message)));
+document.addEventListener("click", handleDocumentAction);
+
+for (const button of els.pageButtons) {
+  button.addEventListener("click", () => showPage(button.dataset.pageTarget));
+}
+
+for (const option of document.querySelectorAll("select[name='status'] option")) {
+  if (option.value && !statuses.includes(option.value)) {
+    option.remove();
+  }
+}
+
+loadApplications({ processWishlist: false }).catch((error) => showServiceError(error));
