@@ -10,7 +10,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from html import escape, unescape
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -49,34 +49,90 @@ DetailsFetcher = Callable[[str], Optional[str]]
 
 TECH_KEYWORDS = [
     "accessibility",
+    "agile",
+    "android",
+    "angular",
+    "ansible",
     "api",
     "aws",
     "azure",
     "backend",
     "browser automation",
+    "c#",
+    "c++",
     "chrome extension",
     "ci/cd",
     "cloud",
     "css",
+    "django",
     "docker",
+    "elasticsearch",
+    "electron",
+    "ethereum",
+    "express",
     "fastapi",
+    "firebase",
+    "flask",
+    "flutter",
     "frontend",
+    "gcp",
+    "git",
+    "github actions",
+    "golang",
     "graphql",
+    "grpc",
     "html",
+    "ios",
+    "java",
     "javascript",
+    "jest",
+    "jwt",
+    "kafka",
+    "kotlin",
     "kubernetes",
+    "lambda",
     "linux",
+    "llm",
+    "machine learning",
+    "microservices",
+    "mongodb",
+    "mysql",
     "next.js",
     "node",
+    "oauth",
+    "php",
+    "playwright",
     "postgres",
+    "postgresql",
     "python",
+    "rabbitmq",
+    "rails",
     "react",
+    "react native",
+    "redis",
+    "redux",
     "rest",
+    "ruby",
+    "rust",
+    "scrum",
+    "serverless",
+    "solana",
+    "spring",
     "sql",
+    "sqlite",
+    "stripe",
+    "svelte",
+    "swift",
     "tailwind",
+    "terraform",
     "typescript",
     "ui",
     "ux",
+    "vue",
+    "web3",
+    "webpack",
+    "webrtc",
+    "websocket",
 ]
 
 AI_PHRASE_REPLACEMENTS = {
@@ -607,7 +663,8 @@ class JobApplicationService:
             "name": name,
             "label": label,
             "focus": focus,
-            "summary": _clean_ai_phrases(" ".join(lines[1:6])) if len(lines) > 1 else "",
+            "contact": _extract_contact(text),
+            "summary": _clean_ai_phrases(_extract_summary(lines)),
             "raw_text": text,
             "keywords": keywords,
             "skills": keywords,
@@ -832,7 +889,7 @@ def _slugify(value: str) -> str:
 
 
 def _timestamp() -> str:
-    return datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+    return datetime.now(timezone.utc).replace(microsecond=0, tzinfo=None).isoformat() + "Z"
 
 
 def _application_record_description(payload: Dict[str, Any]) -> str:
@@ -944,6 +1001,56 @@ def _html_to_text(value: str) -> str:
     return _collapse_text(unescape(without_tags))
 
 
+def _extract_contact(text: str) -> Dict[str, Any]:
+    email = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", text)
+    phone = re.search(r"\+?\d{1,3}[\s.-]?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}", text)
+    links = re.findall(
+        r"(?:https?://)?(?:www\.)?(?:github\.com|linkedin\.com|gitlab\.com)/[\w./-]+",
+        text,
+        flags=re.IGNORECASE,
+    )
+    return {
+        "email": email.group(0) if email else "",
+        "phone": phone.group(0).strip() if phone else "",
+        "links": links[:3],
+    }
+
+
+def _looks_like_contact(line: str) -> bool:
+    lowered = line.lower()
+    return bool(
+        "@" in line
+        or "|" in line
+        or "http" in lowered
+        or "github.com" in lowered
+        or "linkedin.com" in lowered
+        or re.search(r"\d{3}[\s.-]\d{4}", line)
+    )
+
+
+def _looks_like_heading(line: str) -> bool:
+    return len(line.split()) <= 4 and not line.rstrip().endswith(".")
+
+
+def _extract_summary(lines: List[str]) -> str:
+    headings = {"summary", "profile", "about", "about me", "objective"}
+    for index, line in enumerate(lines):
+        if line.strip().rstrip(":").lower() in headings:
+            collected = []
+            for candidate in lines[index + 1 : index + 4]:
+                if _looks_like_heading(candidate) or _looks_like_contact(candidate):
+                    break
+                collected.append(candidate)
+            if collected:
+                return " ".join(collected)
+    for line in lines[1:8]:
+        if _looks_like_contact(line) or _looks_like_heading(line):
+            continue
+        if len(line.split()) >= 8:
+            return line
+    return " ".join(lines[1:3])
+
+
 def _label_for_resume(filename: str, focus: str) -> str:
     stem = Path(filename).stem.replace("-", " ").replace("_", " ").strip()
     if stem:
@@ -985,6 +1092,12 @@ def _extract_job_keywords(job_page: Dict[str, Any]) -> List[str]:
         ]
     )
     return _extract_keywords(text)
+
+
+def _display_keyword(keyword: str, raw_text: str) -> str:
+    escaped = re.escape(keyword.strip())
+    match = re.search(rf"(?<!\w){escaped}(?!\w)", raw_text, flags=re.IGNORECASE)
+    return match.group(0) if match else keyword
 
 
 def _keyword_in_text(keyword: str, text: str) -> bool:
@@ -1055,35 +1168,39 @@ def _build_resume_text(
     name = str(profile.get("name", "Candidate"))
     role = str(job_page.get("role", "Target role"))
     company = str(job_page.get("company", "the company"))
-    matched = match.get("matched_keywords") or []
-    skills = matched or profile.get("skills") or profile.get("keywords") or []
-    evidence = _best_evidence(profile, matched)
-    summary = _clean_ai_phrases(
-        f"{profile.get('focus', 'general').title()} candidate targeting {role} at {company}. "
-        f"Relevant experience includes {', '.join(skills[:5]) if skills else profile.get('summary', 'the saved resume profile')}."
-    )
-
-    lines = [
-        name,
-        role,
-        "",
-        "Summary",
-        summary,
-        "",
-        "Core Skills",
-        ", ".join(skills) if skills else "Review saved master resume skills.",
-        "",
-        "Relevant Experience Evidence",
+    contact = profile.get("contact") or {}
+    contact_bits = [
+        str(part)
+        for part in [contact.get("email"), contact.get("phone"), *(contact.get("links") or [])]
+        if part
     ]
-    lines.extend(f"- {_clean_ai_phrases(line)}" for line in evidence)
+    matched = match.get("matched_keywords") or []
+    profile_skills = profile.get("skills") or profile.get("keywords") or []
+    raw_text = str(profile.get("raw_text") or "")
+    skills = [_display_keyword(k, raw_text) for k in dict.fromkeys([*matched, *profile_skills])]
+    evidence_limit = 4 if template == "ats-compact" else 6
+    evidence = _best_evidence(profile, matched, limit=evidence_limit)
+    summary = str(profile.get("summary") or "").strip()
+    if not summary:
+        summary = f"{profile.get('focus', 'general').title()} engineer with experience in {', '.join(skills[:5])}."
+    summary = _clean_ai_phrases(f"{summary} Targeting the {role} role at {company}.")
+
+    lines = [name, role]
+    if contact_bits:
+        lines.append(" | ".join(contact_bits))
     lines.extend(
         [
             "",
-            "ATS Notes",
-            f"Template: {template}",
-            f"Matched keywords: {', '.join(matched) if matched else 'none detected'}",
+            "Summary",
+            summary,
+            "",
+            "Core Skills",
+            ", ".join(skills) if skills else "Review saved master resume skills.",
+            "",
+            "Experience Highlights",
         ]
     )
+    lines.extend(f"- {_clean_ai_phrases(line)}" for line in evidence)
     return "\n".join(lines)
 
 
@@ -1096,49 +1213,104 @@ def _build_cover_letter_text(
     company = str(job_page.get("company", "the company"))
     role = str(job_page.get("role", "the role"))
     matched = match.get("matched_keywords") or []
-    evidence = _best_evidence(profile, matched)
-    skill_sentence = ", ".join(matched[:4]) if matched else str(profile.get("summary") or "my saved experience")
-    proof = evidence[0] if evidence else str(profile.get("summary") or "my background")
-    return _clean_ai_phrases(
-        f"{name}\n\n"
-        f"Dear {company} hiring team,\n\n"
-        f"I am interested in the {role} role because it lines up with my experience in {skill_sentence}. "
-        f"One relevant example from my background: {proof}\n\n"
-        "I would welcome the chance to discuss how this experience can help your team.\n\n"
-        "Sincerely,\n"
-        f"{name}\n"
+    evidence = _best_evidence(profile, matched, limit=2)
+    raw_text = str(profile.get("raw_text") or "")
+    skill_sentence = (
+        ", ".join(_display_keyword(k, raw_text) for k in matched[:4])
+        if matched
+        else str(profile.get("summary") or "my saved experience")
     )
+
+    proof_lines = [_clean_ai_phrases(str(line).rstrip(".")) for line in evidence]
+    if proof_lines:
+        proof_paragraph = "Two examples from my work: " if len(proof_lines) > 1 else "One example from my work: "
+        proof_paragraph += ". ".join(proof_lines) + "."
+    else:
+        proof_paragraph = str(profile.get("summary") or "My saved resume covers the relevant background.")
+
+    body = (
+        f"Dear {company} hiring team,\n\n"
+        f"I am applying for the {role} role. My hands-on experience with {skill_sentence} "
+        "matches what the posting asks for.\n\n"
+        f"{proof_paragraph}\n\n"
+        f"I work end to end, from design through deployment, and I would welcome the chance to bring "
+        f"that to {company}.\n\n"
+        "Sincerely,\n"
+        f"{name}"
+    )
+    return "\n".join(_clean_ai_phrases(paragraph) for paragraph in body.split("\n"))
 
 
 def _build_answers(job_page: Dict[str, Any], profile: Dict[str, Any]) -> List[Dict[str, str]]:
     answers = []
     fields = job_page.get("fields") or []
     match = _analyze_match(profile, job_page)
-    company = str(job_page.get("company", "your company"))
-    role = str(job_page.get("role", "this role"))
-    evidence = _best_evidence(profile, match.get("matched_keywords") or [])
-    proof = evidence[0] if evidence else str(profile.get("summary") or "my saved resume background")
-    skills = ", ".join((match.get("matched_keywords") or profile.get("skills") or [])[:4])
     for field in fields:
         selector = str(field.get("selector") or "")
         label = str(field.get("label") or field.get("name") or "Application question")
-        answer = (
-            f"I am interested in {company}'s {role} role because it connects with my experience"
-            f"{' in ' + skills if skills else ''}. {proof}"
-        )
+        answer = _answer_for_field(label, job_page, profile, match)
+        if not answer:
+            continue
         answers.append(
             {
                 "selector": selector,
                 "field_id": selector.lstrip("#.") or _slugify(label),
                 "label": label,
-                "answer": _clean_ai_phrases(answer),
+                "answer": answer,
             }
         )
     return answers
 
 
+def _answer_for_field(
+    label: str,
+    job_page: Dict[str, Any],
+    profile: Dict[str, Any],
+    match: Dict[str, Any],
+) -> str:
+    lowered = label.lower()
+    name = str(profile.get("name", "")).strip()
+    contact = profile.get("contact") or {}
+    links = [str(link) for link in contact.get("links") or []]
+
+    if "email" in lowered:
+        return str(contact.get("email") or "")
+    if "phone" in lowered:
+        return str(contact.get("phone") or "")
+    if "linkedin" in lowered:
+        return next((link for link in links if "linkedin" in link.lower()), "")
+    if any(term in lowered for term in ["github", "portfolio", "website", "personal site"]):
+        return next((link for link in links if "linkedin" not in link.lower()), "")
+    if "first name" in lowered:
+        return name.split()[0] if name else ""
+    if "last name" in lowered:
+        return name.split()[-1] if name else ""
+    if re.search(r"\b(full )?name\b", lowered) and "company" not in lowered:
+        return name
+    if any(term in lowered for term in ["salary", "compensation", "pay expectation"]):
+        return "Open to discussing compensation for this role."
+
+    company = str(job_page.get("company", "your company"))
+    role = str(job_page.get("role", "this role"))
+    label_keywords = _extract_keywords(label)
+    matched = match.get("matched_keywords") or []
+    evidence = _best_evidence(profile, label_keywords or matched, limit=2)
+    proof = ". ".join(str(line).rstrip(".") for line in evidence)
+    proof = proof or str(profile.get("summary") or "My saved resume covers the relevant background")
+    skills = ", ".join((label_keywords or matched or profile.get("skills") or [])[:4])
+
+    if label_keywords:
+        return _clean_ai_phrases(f"Direct experience with {skills}: {proof}.")
+    return _clean_ai_phrases(
+        f"I am interested in {company}'s {role} role because it connects with my experience"
+        f"{' in ' + skills if skills else ''}. {proof}."
+    )
+
+
 def _evidence_lines(text: str, keywords: List[str]) -> List[str]:
     lines = [line.strip(" -\t") for line in re.split(r"[\n\r]+", text) if line.strip()]
+    # ponytail: >=4 commas means a skills list, not an accomplishment sentence
+    lines = [line for line in lines if not _looks_like_contact(line) and line.count(",") < 4]
     if not lines:
         lines = [part.strip() for part in re.split(r"(?<=[.!?])\s+", text) if part.strip()]
     scored = []
@@ -1153,7 +1325,7 @@ def _evidence_lines(text: str, keywords: List[str]) -> List[str]:
     return lines[1:6] if len(lines) > 1 else lines[:5]
 
 
-def _best_evidence(profile: Dict[str, Any], keywords: List[str]) -> List[str]:
+def _best_evidence(profile: Dict[str, Any], keywords: List[str], limit: int = 4) -> List[str]:
     evidence = profile.get("evidence")
     if isinstance(evidence, list) and evidence:
         if keywords:
@@ -1163,9 +1335,9 @@ def _best_evidence(profile: Dict[str, Any], keywords: List[str]) -> List[str]:
                 if any(_keyword_in_text(keyword, str(line)) for keyword in keywords)
             ]
             if matched:
-                return matched[:4]
-        return [str(line) for line in evidence[:4]]
-    return _evidence_lines(str(profile.get("raw_text", "")), keywords)
+                return matched[:limit]
+        return [str(line) for line in evidence[:limit]]
+    return _evidence_lines(str(profile.get("raw_text", "")), keywords)[:limit]
 
 
 def _clean_ai_phrases(text: str) -> str:
