@@ -638,3 +638,39 @@ tbody tr.selected {
     display: grid;
   }
 }
+
+.package-panel {
+  margin-top: 18px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.package-panel h3 {
+  margin: 0;
+}
+
+.package-panel pre {
+  white-space: pre-wrap;
+  background: var(--row);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  margin: 8px 0 0;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.package-panel ol {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+}
+
+.keyword-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

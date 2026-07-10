@@ -237,6 +237,24 @@
               </section>
               <button class="primary" type="submit">Save Application</button>
             </form>
+
+            <section id="packagePanel" class="package-panel" hidden aria-label="Generated package">
+              <h3>Generated Package</h3>
+              <p id="matchSummary" class="muted"></p>
+              <div id="matchKeywords" class="keyword-row"></div>
+              <details>
+                <summary>Resume preview</summary>
+                <pre id="resumePreview"></pre>
+              </details>
+              <details>
+                <summary>Cover letter preview</summary>
+                <pre id="coverLetterPreview"></pre>
+              </details>
+              <details>
+                <summary>Application answers</summary>
+                <ol id="answersPreview"></ol>
+              </details>
+            </section>
           </aside>
         </section>
         <section id="resumesPage" class="page" data-page-panel="resumes" hidden>
@@ -271,6 +289,6 @@
       </main>
     </div>
     <div id="toast" role="status" aria-live="polite"></div>
-    <script src="/static/dashboard.js?v=20260710-resumes"></script>
+    <script src="/static/dashboard.js?v=20260710-package"></script>
   </body>
 </html>

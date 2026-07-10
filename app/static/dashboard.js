@@ -40,6 +40,12 @@ const els = {
   importInput: document.getElementById("importInput"),
   resumeRows: document.getElementById("resumeRows"),
   resumeImportInput: document.getElementById("resumeImportInput"),
+  packagePanel: document.getElementById("packagePanel"),
+  matchSummary: document.getElementById("matchSummary"),
+  matchKeywords: document.getElementById("matchKeywords"),
+  resumePreview: document.getElementById("resumePreview"),
+  coverLetterPreview: document.getElementById("coverLetterPreview"),
+  answersPreview: document.getElementById("answersPreview"),
   toast: document.getElementById("toast"),
 };
 
@@ -157,6 +163,48 @@ function fillForm(application) {
   els.detailTitle.textContent = application.company || "Application detail";
   els.detailSubtitle.textContent = application.role || "No role set";
   els.deleteButton.disabled = !application.id;
+  if (application.id) {
+    loadArtifacts(application.id).catch(() => {
+      els.packagePanel.hidden = true;
+    });
+  } else {
+    els.packagePanel.hidden = true;
+  }
+}
+
+async function loadArtifacts(id) {
+  const artifacts = await api(`/api/tracker/applications/${encodeURIComponent(id)}/artifacts`);
+  const report = artifacts.match_report;
+  const previews = artifacts.previews || {};
+  const answers = artifacts.answers || [];
+  const hasContent = Boolean(report || previews.resume || previews.cover_letter || answers.length);
+  els.packagePanel.hidden = !hasContent;
+  if (!hasContent) {
+    return;
+  }
+  els.matchSummary.textContent = report
+    ? `${report.match_percentage}% keyword match using ${report.selected_resume_label || report.selected_resume_id || "saved resume"}`
+    : "No match report yet. Prepare this job from the wishlist to generate one.";
+  els.matchKeywords.innerHTML = report
+    ? [
+        ...(report.matched_keywords || []).map(
+          (keyword) => `<span class="status-pill status-ready_to_apply">${escapeHtml(keyword)}</span>`
+        ),
+        ...(report.unsupported_keywords || []).map(
+          (keyword) => `<span class="status-pill status-rejected">${escapeHtml(keyword)}</span>`
+        ),
+      ].join("")
+    : "";
+  els.resumePreview.textContent = previews.resume || "Not generated yet.";
+  els.coverLetterPreview.textContent = previews.cover_letter || "Not generated yet.";
+  els.answersPreview.innerHTML = answers.length
+    ? answers
+        .map(
+          (item) =>
+            `<li><strong>${escapeHtml(item.label || item.field_id || "Question")}</strong><br />${escapeHtml(item.answer || "")}</li>`
+        )
+        .join("")
+    : '<li class="muted">No answers generated. Answers come from captured form fields.</li>';
 }
 
 function resetForm() {
@@ -167,6 +215,7 @@ function resetForm() {
   els.detailTitle.textContent = "New application";
   els.detailSubtitle.textContent = "Create a record or select an existing row.";
   els.deleteButton.disabled = true;
+  els.packagePanel.hidden = true;
   renderTable();
   showPage("details");
   recordActivity("Started a new application record");
