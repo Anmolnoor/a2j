@@ -19,7 +19,16 @@ class ProjectScaffoldTest(unittest.TestCase):
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertEqual(manifest["manifest_version"], 3)
         self.assertIn("http://127.0.0.1:8000/*", manifest["host_permissions"])
-        self.assertIn("content_scripts", manifest)
+        self.assertNotIn("content_scripts", manifest)
+        self.assertIn("scripting", manifest["permissions"])
+        self.assertIn("activeTab", manifest["permissions"])
+        self.assertIn("storage", manifest["permissions"])
+
+        popup_source = (ROOT / "extension" / "popup.js").read_text(encoding="utf-8")
+        content_source = (ROOT / "extension" / "content.js").read_text(encoding="utf-8")
+        self.assertIn("ensureContentScript", popup_source)
+        self.assertIn("chrome.scripting.executeScript", popup_source)
+        self.assertIn("window.__jobAssistantLoaded", content_source)
 
         compose = compose_path.read_text(encoding="utf-8")
         self.assertIn("job-assistant-service", compose)

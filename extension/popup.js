@@ -26,6 +26,17 @@ async function currentTab() {
   return tabs[0];
 }
 
+async function ensureContentScript(tabId) {
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ["content.js"],
+    });
+  } catch (_error) {
+    throw new Error("Cannot access this page. Open the job posting in a regular tab and retry.");
+  }
+}
+
 async function addCurrentJobToWishlist() {
   addJobButton.disabled = true;
   addJobButton.textContent = "Working...";
@@ -33,6 +44,7 @@ async function addCurrentJobToWishlist() {
 
   try {
     const tab = await currentTab();
+    await ensureContentScript(tab.id);
     const captured = await chrome.tabs.sendMessage(tab.id, { type: "capture-page" });
     if (!captured || !captured.ok) {
       throw new Error("Could not capture this page");
@@ -106,6 +118,7 @@ function renderAnswers(answers, tab) {
     insertButton.textContent = "Insert";
     insertButton.addEventListener("click", async () => {
       try {
+        await ensureContentScript(tab.id);
         const result = await chrome.tabs.sendMessage(tab.id, {
           type: "insert-answer",
           selector: answer.selector,
