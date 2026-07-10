@@ -35,7 +35,7 @@ Use two parts:
    - Manifest V3 popup UI.
    - Content script captures page text and form fields.
    - Popup uploads master resume, captures the page, triggers generation, exports PDFs, and inserts answers.
-   - Talks to the service at `http://127.0.0.1:8765`.
+   - Talks to the service at `http://127.0.0.1:8000`.
 
 2. **Dockerized Python service**
    - FastAPI service running in Docker Compose.

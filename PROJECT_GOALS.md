@@ -78,7 +78,7 @@ The extension should stay focused on browser and DOM work. The backend should ow
 
 The project has moved beyond a one-page extension into a fuller local application workflow:
 
-- The extension captures pages and talks to `http://127.0.0.1:8765`.
+- The extension captures pages and talks to `http://127.0.0.1:8000`.
 - The backend stores resumes under `job-workspace/master/resumes/`.
 - Application files are grouped under company and role folders.
 - Generated packages include resume, cover letter, answer, and match-report files.

@@ -18,7 +18,7 @@ class ProjectScaffoldTest(unittest.TestCase):
 
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertEqual(manifest["manifest_version"], 3)
-        self.assertIn("http://127.0.0.1:8765/*", manifest["host_permissions"])
+        self.assertIn("http://127.0.0.1:8000/*", manifest["host_permissions"])
         self.assertIn("content_scripts", manifest)
 
         compose = compose_path.read_text(encoding="utf-8")

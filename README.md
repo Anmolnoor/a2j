@@ -39,7 +39,7 @@ Then start the backend:
 docker compose up --build
 ```
 
-The API listens on `http://127.0.0.1:8765` and stores files in `./job-workspace`.
+The API listens on `http://127.0.0.1:8000` and stores files in `./job-workspace`.
 
 Saved resumes live under `job-workspace/master/resumes/`. The popup checks this on startup, so you do not need to upload a resume again unless you want to add or change one.
 
@@ -68,7 +68,7 @@ Do not commit `.env`. Docker Compose passes these values into the service at run
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-JOB_WORKSPACE=./job-workspace .venv/bin/uvicorn app.main:app --port 8765
+JOB_WORKSPACE=./job-workspace .venv/bin/uvicorn app.main:app --port 8000
 ```
 
 Leave `OLLAMA_BASE_URL` unset to use the deterministic local fallback instead of an AI provider.
