@@ -39,6 +39,18 @@ class ProjectScaffoldTest(unittest.TestCase):
         self.assertIn("Added to wishlist", popup_js)
         self.assertNotIn("Ready to apply", popup_js)
 
+    def test_popup_inserts_generated_answers_after_approval(self) -> None:
+        popup = (ROOT / "extension" / "popup.html").read_text(encoding="utf-8")
+        popup_js = (ROOT / "extension" / "popup.js").read_text(encoding="utf-8")
+        content_js = (ROOT / "extension" / "content.js").read_text(encoding="utf-8")
+
+        self.assertIn("loadAnswers", popup)
+        self.assertIn("answersList", popup)
+        self.assertIn("/artifacts", popup_js)
+        self.assertIn('type: "insert-answer"', popup_js)
+        self.assertIn("chrome.storage.local.set", popup_js)
+        self.assertIn('message.type === "insert-answer"', content_js)
+
     def test_non_docker_dev_setup_is_v2_scope(self) -> None:
         goals = (ROOT / "PROJECT_GOALS.md").read_text(encoding="utf-8")
 

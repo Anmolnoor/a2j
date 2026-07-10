@@ -2,6 +2,8 @@ const API_BASE = "http://127.0.0.1:8765";
 
 const statusEl = document.getElementById("status");
 const addJobButton = document.getElementById("addJobToWishlist");
+const loadAnswersButton = document.getElementById("loadAnswers");
+const answersList = document.getElementById("answersList");
 
 function setStatus(message) {
   statusEl.textContent = message;
@@ -42,6 +44,9 @@ async function addCurrentJobToWishlist() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ page: captured.page }),
     });
+    if (saved.application_id) {
+      await chrome.storage.local.set({ [tab.url]: saved.application_id });
+    }
 
     const record = saved.record || {};
     setStatus("Preparing resume and cover letter");
@@ -60,16 +65,77 @@ async function addCurrentJobToWishlist() {
   }
 }
 
+async function applicationIdForTab(tab) {
+  const stored = await chrome.storage.local.get(tab.url);
+  return stored[tab.url] || "";
+}
+
+async function loadAnswers() {
+  loadAnswersButton.disabled = true;
+  try {
+    const tab = await currentTab();
+    const applicationId = await applicationIdForTab(tab);
+    if (!applicationId) {
+      setStatus("Add this job to the wishlist first");
+      return;
+    }
+    const artifacts = await api(`/api/tracker/applications/${encodeURIComponent(applicationId)}/artifacts`);
+    renderAnswers(artifacts.answers || [], tab);
+  } catch (error) {
+    setStatus(error.message);
+  } finally {
+    loadAnswersButton.disabled = false;
+  }
+}
+
+function renderAnswers(answers, tab) {
+  answersList.innerHTML = "";
+  answersList.hidden = !answers.length;
+  if (!answers.length) {
+    setStatus("No answers yet. Wait for processing to finish, then retry.");
+    return;
+  }
+  for (const answer of answers) {
+    const item = document.createElement("li");
+    const label = document.createElement("strong");
+    label.textContent = answer.label || answer.field_id || "Application field";
+    const text = document.createElement("p");
+    text.textContent = answer.answer || "";
+    const insertButton = document.createElement("button");
+    insertButton.type = "button";
+    insertButton.textContent = "Insert";
+    insertButton.addEventListener("click", async () => {
+      try {
+        const result = await chrome.tabs.sendMessage(tab.id, {
+          type: "insert-answer",
+          selector: answer.selector,
+          answer: answer.answer,
+        });
+        setStatus(result && result.ok ? `Inserted: ${label.textContent}` : "Field not found on this page");
+      } catch (error) {
+        setStatus(error.message);
+      }
+    });
+    item.append(label, text, insertButton);
+    answersList.append(item);
+  }
+  setStatus(`${answers.length} answer${answers.length === 1 ? "" : "s"} ready to insert`);
+}
+
 async function boot() {
   try {
     await api("/health");
-    await currentTab();
+    const tab = await currentTab();
     setStatus("Service ready");
+    if (await applicationIdForTab(tab)) {
+      await loadAnswers();
+    }
   } catch (_error) {
     setStatus("Start Docker service");
   }
 }
 
 addJobButton.addEventListener("click", () => addCurrentJobToWishlist());
+loadAnswersButton.addEventListener("click", () => loadAnswers());
 
 boot();
