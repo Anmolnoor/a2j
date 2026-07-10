@@ -262,13 +262,20 @@ class JobApplicationService:
         return self.master_resume_status()
 
     def capture_job_page(self, payload: Dict[str, Any]) -> Application:
+        payload = dict(payload)
+        record_id = str(payload.pop("record_id", "") or "").strip()
         payload = self._enrich_job_payload(payload, allow_fetch=False)
-        company = str(payload.get("company") or "unknown-company")
-        role = str(payload.get("role") or "unknown-role")
-        company_slug = _slugify(company)
-        role_slug = _slugify(role)
-        application_id = f"{company_slug}/{self.today.isoformat()}-{role_slug}"
-        application_path = self.workspace / "companies" / company_slug / f"{self.today.isoformat()}-{role_slug}"
+        existing_record = self._capture_target_record(record_id, str(payload.get("url") or ""))
+        existing = existing_record or {}
+        company = str(payload.get("company") or existing.get("company") or "unknown-company")
+        role = str(payload.get("role") or existing.get("role") or "unknown-role")
+        if existing_record:
+            application_id = str(existing_record["id"])
+        else:
+            company_slug = _slugify(company)
+            role_slug = _slugify(role)
+            application_id = f"{company_slug}/{self.today.isoformat()}-{role_slug}"
+        application_path = self._application_path(application_id)
         application_path.mkdir(parents=True, exist_ok=True)
 
         selected_profile, match = self._select_resume_for_job(payload)
@@ -285,16 +292,38 @@ class JobApplicationService:
                 "id": application_id,
                 "company": company,
                 "role": role,
-                "status": "wishlist",
-                "applicationUrl": str(payload.get("url") or ""),
-                "location": str(payload.get("location") or ""),
-                "salaryRange": str(payload.get("salaryRange") or ""),
-                "source": "Chrome capture",
-                "notes": str(payload.get("description") or "")[:1000],
+                "status": str(existing.get("status") or "wishlist"),
+                "applicationUrl": str(payload.get("url") or "") or str(existing.get("applicationUrl") or ""),
+                "location": str(payload.get("location") or "") or str(existing.get("location") or ""),
+                "salaryRange": str(payload.get("salaryRange") or "") or str(existing.get("salaryRange") or ""),
+                "source": str(existing.get("source") or "") or "Chrome capture",
+                "notes": str(payload.get("description") or "")[:1000] or str(existing.get("notes") or ""),
             }
         )
 
         return Application(id=application_id, path=application_path)
+
+    def _capture_target_record(self, record_id: str, url: str) -> Optional[Dict[str, Any]]:
+        if not record_id:
+            return None
+
+        def addressable(record: Dict[str, Any]) -> bool:
+            return "/" in str(record.get("id") or "")
+
+        records = self._load_application_records()
+        for record in records:
+            if record["id"] == record_id and addressable(record):
+                return record
+        normalized_url = url.strip()
+        if normalized_url:
+            for record in records:
+                if (
+                    str(record.get("applicationUrl") or "").strip() == normalized_url
+                    and str(record.get("status") or "") == "wishlist"
+                    and addressable(record)
+                ):
+                    return record
+        return None
 
     def generate_application(self, application_id: str, template: str) -> GeneratedArtifacts:
         application_path = self._application_path(application_id)
@@ -468,6 +497,17 @@ class JobApplicationService:
             "records": processed,
             "skipped": skipped,
         }
+
+    def list_pending_wishlist_records(self) -> List[Dict[str, str]]:
+        pending: List[Dict[str, str]] = []
+        for record in self.list_application_records():
+            if str(record.get("status") or "") != "wishlist":
+                continue
+            url = str(record.get("applicationUrl") or "").strip()
+            if not url:
+                continue
+            pending.append({"id": str(record["id"]), "applicationUrl": url})
+        return pending
 
     def list_templates(self) -> List[Dict[str, str]]:
         return [

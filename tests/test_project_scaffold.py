@@ -23,6 +23,9 @@ class ProjectScaffoldTest(unittest.TestCase):
         self.assertIn("scripting", manifest["permissions"])
         self.assertIn("activeTab", manifest["permissions"])
         self.assertIn("storage", manifest["permissions"])
+        self.assertIn("tabs", manifest["permissions"])
+        self.assertIn("http://*/*", manifest["host_permissions"])
+        self.assertIn("https://*/*", manifest["host_permissions"])
 
         popup_source = (ROOT / "extension" / "popup.js").read_text(encoding="utf-8")
         content_source = (ROOT / "extension" / "content.js").read_text(encoding="utf-8")
@@ -47,6 +50,11 @@ class ProjectScaffoldTest(unittest.TestCase):
         self.assertIn("/api/application-workflows/wishlist", popup_js)
         self.assertIn("Added to wishlist", popup_js)
         self.assertNotIn("Ready to apply", popup_js)
+        self.assertIn("Capture wishlist in browser", popup)
+        self.assertIn("captureWishlist", popup)
+        self.assertIn("/api/application-workflows/wishlist-pending", popup_js)
+        self.assertIn("chrome.tabs.create", popup_js)
+        self.assertIn("record_id", popup_js)
 
     def test_popup_inserts_generated_answers_after_approval(self) -> None:
         popup = (ROOT / "extension" / "popup.html").read_text(encoding="utf-8")

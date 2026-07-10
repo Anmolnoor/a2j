@@ -3,8 +3,9 @@
   "name": "Job Application Assistant",
   "description": "Capture job pages, generate local application artifacts, and insert approved answers into forms.",
   "version": "0.1.0",
-  "permissions": ["activeTab", "storage", "scripting"],
-  "host_permissions": ["http://127.0.0.1:8000/*", "http://localhost:8000/*"],
+  "permissions": ["activeTab", "storage", "scripting", "tabs"],
+  "_comment_host_permissions": "The broad http/https entries exist only for the user-initiated 'Capture wishlist in browser' run: chrome.scripting.executeScript cannot inject into background-created tabs with activeTab alone, which only covers the tab the user invoked the popup on. See README.",
+  "host_permissions": ["http://127.0.0.1:8000/*", "http://localhost:8000/*", "http://*/*", "https://*/*"],
   "action": {
     "default_title": "Job Assistant",
     "default_popup": "popup.html"

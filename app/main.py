@@ -198,6 +198,10 @@ def create_app() -> FastAPI:
                 detail="Import a master resume before capturing a job",
             ) from exc
 
+    @api.get("/api/application-workflows/wishlist-pending")
+    def wishlist_pending() -> Dict[str, Any]:
+        return {"records": service.list_pending_wishlist_records()}
+
     @api.post("/api/application-workflows/process-wishlist")
     def process_wishlist(payload: Dict[str, Any] | None = None) -> Dict[str, Any]:
         template = str((payload or {}).get("template") or "ats-basic")
