@@ -21,6 +21,8 @@ const els = {
   currentWorkDocs: document.getElementById("currentWorkDocs"),
   currentWorkLoader: document.getElementById("currentWorkLoader"),
   currentWorkLoadingText: document.getElementById("currentWorkLoadingText"),
+  currentWorkNext: document.getElementById("currentWorkNext"),
+  currentWorkActions: document.getElementById("currentWorkActions"),
   navCurrentJobName: document.getElementById("navCurrentJobName"),
   pageButtons: document.querySelectorAll("[data-page-target]"),
   pagePanels: document.querySelectorAll("[data-page-panel]"),
@@ -330,7 +332,96 @@ function currentApplication() {
   return workingApplication;
 }
 
+function nextStepFor(application) {
+  if (!application) {
+    if (!applications.length) {
+      return {
+        text: "First step: import a resume on the Resumes page, then capture a job with the extension.",
+        actions: [],
+      };
+    }
+    const wishlistCount = applications.filter((item) => item.status === "wishlist").length;
+    if (wishlistCount) {
+      return {
+        text: `${wishlistCount} wishlist job${wishlistCount === 1 ? "" : "s"} waiting. Prepare packages next.`,
+        actions: [{ label: "Prepare Wishlist", run: () => processWishlistRecords() }],
+      };
+    }
+    return { text: "Pick a job from Applications to continue.", actions: [] };
+  }
+
+  const openDetails = { label: "Open Details", run: () => selectApplication(application.id) };
+  switch (application.status) {
+    case "wishlist":
+      return {
+        text: "Next: prepare the resume and cover letter package.",
+        actions: [{ label: "Prepare Now", run: () => processWishlistRecords() }],
+      };
+    case "ready_to_apply":
+      return {
+        text: "Next: review the package, submit on the company site, then mark as applied.",
+        actions: [
+          { label: "Review Package", run: () => selectApplication(application.id) },
+          { label: "Mark Applied", run: () => markApplied(application.id) },
+        ],
+      };
+    case "applied":
+      if (application.nextFollowUpDate) {
+        return { text: `Applied. Follow up on ${application.nextFollowUpDate}.`, actions: [openDetails] };
+      }
+      return {
+        text: "Next: set a follow-up date so this application does not go stale.",
+        actions: [{ label: "Follow up in 7 days", run: () => scheduleFollowUp(application.id) }, openDetails],
+      };
+    case "interviewing":
+      return { text: "Next: prep for the interview and log notes in Job Details after.", actions: [openDetails] };
+    case "offer":
+      return { text: "Offer stage. Update the status once you decide.", actions: [openDetails] };
+    default:
+      return { text: "Closed. Pick the next wishlist job.", actions: [] };
+  }
+}
+
+function renderNextStep(application) {
+  const step = nextStepFor(application);
+  els.currentWorkNext.textContent = step.text;
+  els.currentWorkActions.innerHTML = "";
+  for (const action of step.actions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = action.label;
+    button.addEventListener("click", () => Promise.resolve(action.run()).catch((error) => toast(error.message)));
+    els.currentWorkActions.append(button);
+  }
+}
+
+async function markApplied(id) {
+  const updated = await api(`/api/tracker/applications/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "applied", appliedDate: new Date().toISOString().slice(0, 10) }),
+  });
+  setWorkingApplication(updated);
+  recordActivity(`Marked ${updated.company || "job"} as applied`);
+  toast("Marked as applied");
+  await loadApplications();
+}
+
+async function scheduleFollowUp(id) {
+  const followUp = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const updated = await api(`/api/tracker/applications/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nextFollowUpDate: followUp }),
+  });
+  setWorkingApplication(updated);
+  recordActivity(`Follow-up scheduled for ${followUp}`);
+  toast(`Follow-up on ${followUp}`);
+  await loadApplications();
+}
+
 function renderCurrentWork(application = currentApplication()) {
+  renderNextStep(application);
   if (!application) {
     els.currentWorkTitle.textContent = "No job processing";
     els.navCurrentJobName.textContent = "No job processing";

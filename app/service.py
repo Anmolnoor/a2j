@@ -292,7 +292,9 @@ class JobApplicationService:
 
         documents = _generate_documents_with_provider(self.answer_provider, job_page, profile, match, template)
         if documents:
-            resume_text, cover_letter_text = documents
+            resume_text, cover_letter_text = (
+                "\n".join(_clean_ai_phrases(line) for line in text.splitlines()) for text in documents
+            )
         else:
             resume_text = _build_resume_text(profile, job_page, template, match)
             cover_letter_text = _build_cover_letter_text(profile, job_page, match)

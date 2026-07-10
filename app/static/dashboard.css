@@ -674,3 +674,9 @@ tbody tr.selected {
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.next-step {
+  color: var(--accent-dark);
+  font-weight: 600;
+  margin: 4px 0 0;
+}
