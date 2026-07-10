@@ -143,6 +143,14 @@ def create_app() -> FastAPI:
             workflow_state["last_error"] = ""
         return service.clear_workspace()
 
+    @api.get("/api/tracker/applications/{record_id:path}/artifacts")
+    def get_tracker_application_artifacts(record_id: str) -> Dict[str, Any]:
+        try:
+            service.get_application_record(record_id)
+            return service.get_application_artifacts(record_id)
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=404, detail="application not found") from exc
+
     @api.get("/api/tracker/applications/{record_id:path}")
     def get_tracker_application(record_id: str) -> Dict[str, Any]:
         try:

@@ -477,6 +477,41 @@ class JobApplicationService:
         self._write_application_records(records)
         return self._load_application_records()
 
+    def get_application_artifacts(self, record_id: str) -> Dict[str, Any]:
+        application_path = self._application_path(record_id)
+
+        def workspace_url(name: str) -> str:
+            path = application_path / name
+            if not path.exists():
+                return ""
+            return f"/workspace/{path.relative_to(self.workspace).as_posix()}"
+
+        def read_json_or_none(name: str) -> Any:
+            path = application_path / name
+            if not path.exists():
+                return None
+            return json.loads(path.read_text(encoding="utf-8"))
+
+        def read_text_or_empty(name: str) -> str:
+            path = application_path / name
+            return path.read_text(encoding="utf-8") if path.exists() else ""
+
+        return {
+            "application_id": record_id,
+            "match_report": read_json_or_none("match-report.json"),
+            "answers": read_json_or_none("answers.json") or [],
+            "previews": {
+                "resume": read_text_or_empty("resume.txt"),
+                "cover_letter": read_text_or_empty("cover-letter.txt"),
+            },
+            "documents": {
+                "resume_docx": workspace_url("resume.docx"),
+                "resume_pdf": workspace_url("resume.pdf"),
+                "cover_letter_docx": workspace_url("cover-letter.docx"),
+                "cover_letter_pdf": workspace_url("cover-letter.pdf"),
+            },
+        }
+
     def clear_workspace(self) -> Dict[str, str]:
         self.workspace.mkdir(parents=True, exist_ok=True)
         for child in self.workspace.iterdir():
