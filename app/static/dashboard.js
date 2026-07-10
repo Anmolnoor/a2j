@@ -47,6 +47,8 @@ const els = {
   matchKeywords: document.getElementById("matchKeywords"),
   resumePreview: document.getElementById("resumePreview"),
   coverLetterPreview: document.getElementById("coverLetterPreview"),
+  emailPreview: document.getElementById("emailPreview"),
+  copyEmailButton: document.getElementById("copyEmailButton"),
   answersPreview: document.getElementById("answersPreview"),
   toast: document.getElementById("toast"),
 };
@@ -179,7 +181,7 @@ async function loadArtifacts(id) {
   const report = artifacts.match_report;
   const previews = artifacts.previews || {};
   const answers = artifacts.answers || [];
-  const hasContent = Boolean(report || previews.resume || previews.cover_letter || answers.length);
+  const hasContent = Boolean(report || previews.resume || previews.cover_letter || previews.email || answers.length);
   els.packagePanel.hidden = !hasContent;
   if (!hasContent) {
     return;
@@ -199,6 +201,8 @@ async function loadArtifacts(id) {
     : "";
   els.resumePreview.textContent = previews.resume || "Not generated yet.";
   els.coverLetterPreview.textContent = previews.cover_letter || "Not generated yet.";
+  els.emailPreview.value = previews.email || "Not generated yet.";
+  els.copyEmailButton.disabled = !previews.email;
   els.answersPreview.innerHTML = answers.length
     ? answers
         .map(
@@ -607,6 +611,16 @@ function formatStatus(status) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+async function copyEmailDraft() {
+  const value = els.emailPreview.value;
+  if (!value || value === "Not generated yet.") {
+    toast("No email draft yet");
+    return;
+  }
+  await navigator.clipboard.writeText(value);
+  toast("Email copied");
+}
+
 async function copyDocumentPath(fieldName) {
   const value = els.applicationForm.elements[fieldName].value;
   if (!value) {
@@ -788,6 +802,7 @@ for (const button of els.pageButtons) {
 }
 
 els.resumeImportInput.addEventListener("change", (event) => importResume(event).catch((error) => toast(error.message)));
+els.copyEmailButton.addEventListener("click", () => copyEmailDraft().catch((error) => toast(error.message)));
 
 for (const option of document.querySelectorAll("select[name='status'] option")) {
   if (option.value && !statuses.includes(option.value)) {

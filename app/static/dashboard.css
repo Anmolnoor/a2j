@@ -662,6 +662,17 @@ tbody tr.selected {
   overflow: auto;
 }
 
+.package-panel .email-preview {
+  background: var(--row);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  margin: 8px 0;
+  max-height: 320px;
+  padding: 10px;
+  white-space: pre-wrap;
+}
+
 .package-panel ol {
   margin: 8px 0 0;
   padding-left: 18px;
