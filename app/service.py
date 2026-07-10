@@ -5,6 +5,7 @@ import ipaddress
 import json
 import re
 import shutil
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -992,8 +993,35 @@ def _is_fetchable_url(url: str) -> bool:
     try:
         address = ipaddress.ip_address(hostname)
     except ValueError:
-        return True
-    return not (address.is_loopback or address.is_private or address.is_link_local)
+        return _resolves_to_public_addresses_only(hostname)
+    return _is_public_address(address)
+
+
+def _resolves_to_public_addresses_only(hostname: str) -> bool:
+    try:
+        results = socket.getaddrinfo(hostname, None)
+    except OSError:
+        return False
+    if not results:
+        return False
+    for result in results:
+        try:
+            address = ipaddress.ip_address(result[4][0])
+        except ValueError:
+            return False
+        if not _is_public_address(address):
+            return False
+    return True
+
+
+def _is_public_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return not (
+        address.is_loopback
+        or address.is_private
+        or address.is_link_local
+        or address.is_reserved
+        or address.is_multicast
+    )
 
 
 def _html_to_text(value: str) -> str:
