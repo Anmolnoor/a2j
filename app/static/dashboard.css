@@ -492,6 +492,92 @@ tbody tr.selected {
   color: var(--warning);
 }
 
+.status-response_received {
+  background: var(--accent-soft);
+  border-color: #62a58f;
+  color: var(--accent-dark);
+}
+
+.status-ghosted {
+  border-color: #9aa7b1;
+  color: var(--muted);
+}
+
+.view-toggle {
+  display: flex;
+  gap: 6px;
+}
+
+.view-toggle button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.board {
+  align-items: flex-start;
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.board-column {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: grid;
+  flex: 0 0 250px;
+  gap: 8px;
+  padding: 10px;
+}
+
+.board-column h3 {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.board-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 9px;
+}
+
+.board-card:hover {
+  background: var(--row);
+}
+
+.board-followup.overdue {
+  color: var(--danger);
+  font-weight: 800;
+}
+
+.overdue-badge {
+  background: #fdecea;
+  border: 1px solid #d99b95;
+  border-radius: 999px;
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 2px 8px;
+}
+
+.board-hint {
+  font-size: 12px;
+  margin: 0;
+}
+
+.board-status {
+  width: 100%;
+}
+
 .link-row {
   display: flex;
   flex-wrap: wrap;
@@ -660,6 +746,17 @@ tbody tr.selected {
   margin: 8px 0 0;
   max-height: 320px;
   overflow: auto;
+}
+
+.package-panel .email-preview {
+  background: var(--row);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  margin: 8px 0;
+  max-height: 320px;
+  padding: 10px;
+  white-space: pre-wrap;
 }
 
 .package-panel ol {

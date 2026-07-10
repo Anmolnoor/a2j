@@ -120,6 +120,45 @@ class OllamaAnswerProvider:
             return None
         return {"resume": resume, "cover_letter": cover_letter}
 
+    def generate_application_email(
+        self,
+        job_page: Dict[str, Any],
+        profile: Dict[str, Any],
+        match: Dict[str, Any],
+    ) -> Optional[str]:
+        if not self.base_url:
+            return None
+
+        prompt = _build_application_email_prompt(job_page, profile, match)
+        body = json.dumps(
+            {
+                "model": self.model,
+                "prompt": prompt,
+                "stream": False,
+            }
+        ).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+
+        request = urllib.request.Request(
+            f"{self.base_url}/api/generate",
+            data=body,
+            headers=headers,
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except (OSError, urllib.error.URLError, json.JSONDecodeError):
+            return None
+
+        text = payload.get("response")
+        if not isinstance(text, str) or not text.strip():
+            return None
+        return text.strip()
+
     def doctor_check(self) -> Dict[str, Any]:
         if not self.base_url:
             return {
@@ -256,6 +295,33 @@ def _build_application_documents_prompt(
         "- Use 1-2 directly matching resume qualifications.\n"
         "- Confident peer tone, no generic excitement.\n\n"
         f"Template: {template}\n\n"
+        f"Match report:\n{json.dumps(match, indent=2)}\n\n"
+        f"Resume profile:\n{json.dumps(sanitized_profile, indent=2)}\n\n"
+        f"Job page:\n{json.dumps(sanitized_job_page, indent=2)}\n"
+    )
+
+
+def _build_application_email_prompt(
+    job_page: Dict[str, Any],
+    profile: Dict[str, Any],
+    match: Dict[str, Any],
+) -> str:
+    sanitized_job_page = _sanitize_prompt_payload(job_page)
+    sanitized_profile = _sanitize_prompt_payload(profile)
+
+    return (
+        "Use the Resume Matcher approach: write a short outreach email to the hiring team, "
+        "grounded ONLY in the provided resume evidence.\n\n"
+        "Return ONLY the plain text of the email: no markdown, no JSON, no surrounding prose.\n\n"
+        f"{TRUTHFULNESS_RULES}\n"
+        "Email rules:\n"
+        "- The first line must be a subject line in the form: Subject: ...\n"
+        "- 120-180 words for the whole email.\n"
+        "- Address the hiring team for the specific role and company named in the job page.\n"
+        "- Never invent skills, employers, or metrics that are not present in the resume profile.\n"
+        "- Use 1-2 matched resume qualifications from the match report as evidence.\n"
+        "- Mention that the tailored resume and cover letter are attached.\n"
+        "- Confident peer tone, no generic excitement.\n\n"
         f"Match report:\n{json.dumps(match, indent=2)}\n\n"
         f"Resume profile:\n{json.dumps(sanitized_profile, indent=2)}\n\n"
         f"Job page:\n{json.dumps(sanitized_job_page, indent=2)}\n"

@@ -2,8 +2,12 @@ const API_BASE = "http://127.0.0.1:8000";
 
 const statusEl = document.getElementById("status");
 const addJobButton = document.getElementById("addJobToWishlist");
+const captureWishlistButton = document.getElementById("captureWishlist");
 const loadAnswersButton = document.getElementById("loadAnswers");
 const answersList = document.getElementById("answersList");
+
+const TAB_LOAD_TIMEOUT_MS = 20000;
+const SPA_SETTLE_DELAY_MS = 2000;
 
 function setStatus(message) {
   statusEl.textContent = message;
@@ -26,6 +30,17 @@ async function currentTab() {
   return tabs[0];
 }
 
+async function ensureContentScript(tabId) {
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ["content.js"],
+    });
+  } catch (_error) {
+    throw new Error("Cannot access this page. Open the job posting in a regular tab and retry.");
+  }
+}
+
 async function addCurrentJobToWishlist() {
   addJobButton.disabled = true;
   addJobButton.textContent = "Working...";
@@ -33,6 +48,7 @@ async function addCurrentJobToWishlist() {
 
   try {
     const tab = await currentTab();
+    await ensureContentScript(tab.id);
     const captured = await chrome.tabs.sendMessage(tab.id, { type: "capture-page" });
     if (!captured || !captured.ok) {
       throw new Error("Could not capture this page");
@@ -62,6 +78,98 @@ async function addCurrentJobToWishlist() {
     addJobButton.textContent = "Add This Job to Wishlist";
   } finally {
     addJobButton.disabled = false;
+  }
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function waitForTabComplete(tabId, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const onUpdated = (updatedTabId, changeInfo) => {
+      if (updatedTabId === tabId && changeInfo.status === "complete") {
+        finish();
+      }
+    };
+    const timer = setTimeout(() => finish(new Error("Timed out loading page")), timeoutMs);
+    function finish(error) {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      clearTimeout(timer);
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
+    }
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs
+      .get(tabId)
+      .then((tab) => {
+        if (tab && tab.status === "complete") {
+          finish();
+        }
+      })
+      .catch(() => {});
+  });
+}
+
+async function captureRecordInTab(record) {
+  const tab = await chrome.tabs.create({ url: record.applicationUrl, active: false });
+  try {
+    await waitForTabComplete(tab.id, TAB_LOAD_TIMEOUT_MS);
+    await delay(SPA_SETTLE_DELAY_MS);
+    await ensureContentScript(tab.id);
+    const captured = await chrome.tabs.sendMessage(tab.id, { type: "capture-page" });
+    if (!captured || !captured.ok) {
+      throw new Error("Could not capture page");
+    }
+    await api("/api/application-workflows/wishlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ page: { ...captured.page, record_id: record.id } }),
+    });
+  } finally {
+    try {
+      await chrome.tabs.remove(tab.id);
+    } catch (_error) {
+      // tab already closed
+    }
+  }
+}
+
+async function captureWishlistInBrowser() {
+  captureWishlistButton.disabled = true;
+  setStatus("Fetching pending wishlist jobs");
+  try {
+    const pending = await api("/api/application-workflows/wishlist-pending");
+    const records = pending.records || [];
+    if (!records.length) {
+      setStatus("No wishlist jobs with URLs to capture");
+      return;
+    }
+    let captured = 0;
+    const failures = [];
+    for (let index = 0; index < records.length; index += 1) {
+      setStatus(`Capturing ${index + 1} of ${records.length}...`);
+      try {
+        await captureRecordInTab(records[index]);
+        captured += 1;
+      } catch (error) {
+        failures.push(`${records[index].id}: ${error.message}`);
+      }
+    }
+    const summary = `Captured ${captured}, failed ${failures.length}`;
+    setStatus(failures.length ? `${summary}. ${failures.join("; ")}` : summary);
+  } catch (error) {
+    setStatus(error.message);
+  } finally {
+    captureWishlistButton.disabled = false;
   }
 }
 
@@ -106,6 +214,7 @@ function renderAnswers(answers, tab) {
     insertButton.textContent = "Insert";
     insertButton.addEventListener("click", async () => {
       try {
+        await ensureContentScript(tab.id);
         const result = await chrome.tabs.sendMessage(tab.id, {
           type: "insert-answer",
           selector: answer.selector,
@@ -136,6 +245,7 @@ async function boot() {
 }
 
 addJobButton.addEventListener("click", () => addCurrentJobToWishlist());
+captureWishlistButton.addEventListener("click", () => captureWishlistInBrowser());
 loadAnswersButton.addEventListener("click", () => loadAnswers());
 
 boot();

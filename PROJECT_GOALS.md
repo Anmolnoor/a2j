@@ -100,11 +100,19 @@ The project has moved beyond a one-page extension into a fuller local applicatio
 ## V2
 
 - Local non-Docker dev setup is documented in the README (venv, dependency install, local run command).
+- The URL fetch guard fails closed: DNS hostnames are resolved and blocked when any resolved address is loopback, private, link-local, reserved, or multicast.
+- The extension content script is injected on demand from the popup instead of running on every page.
+- Every generated package includes an outreach email draft (`email.txt`) with an AI path and a deterministic fallback, surfaced in the dashboard with a copy button.
+- The dashboard has a Kanban board view with `response_received` and `ghosted` statuses alongside the existing table.
+- Wishlist records with URLs can be captured from the browser via the extension, so JS-heavy job boards produce enriched job pages instead of empty shells.
+
+## Board Automation Boundary
+
+Status transitions on the board follow one rule: the system only moves a record automatically when it can verify the transition itself. Today that is exactly one transition - `wishlist -> ready_to_apply` when a package is generated. Every outcome state (`applied`, `response_received`, `interviewing`, `offer`, `rejected`, `ghosted`, `closed`) is set manually through the UI. The board may *suggest* an action (an overdue follow-up shows a "Suggest: Ghosted?" button), but it never applies one on its own.
 
 ## Next Priorities
 
 - Improve the quality of generated resume and cover-letter content from real job pages.
 - Tighten the current-work flow so the next application step is obvious.
-- Improve handling for messy job descriptions and application forms.
 - Add better user-facing errors when Ollama, Docker, or workspace setup is missing.
 - Keep the v1 workflow manual and approval-based until the local assistant is reliably useful.

@@ -95,14 +95,17 @@ function insertAnswer(selector, answer) {
   return { ok: true };
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message.type === "capture-page") {
-    sendResponse({ ok: true, page: capturePage() });
-    return true;
-  }
-  if (message.type === "insert-answer") {
-    sendResponse(insertAnswer(message.selector, message.answer));
-    return true;
-  }
-  return false;
-});
+if (!window.__jobAssistantLoaded) {
+  window.__jobAssistantLoaded = true;
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message.type === "capture-page") {
+      sendResponse({ ok: true, page: capturePage() });
+      return true;
+    }
+    if (message.type === "insert-answer") {
+      sendResponse(insertAnswer(message.selector, message.answer));
+      return true;
+    }
+    return false;
+  });
+}

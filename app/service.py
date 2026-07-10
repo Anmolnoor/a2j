@@ -5,6 +5,7 @@ import ipaddress
 import json
 import re
 import shutil
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -35,6 +36,7 @@ class GeneratedArtifacts:
     resume_docx: Path
     cover_letter_docx: Path
     answers_path: Path
+    email_path: Path
 
 
 @dataclass(frozen=True)
@@ -147,7 +149,17 @@ AI_PHRASE_REPLACEMENTS = {
     "due to the fact that": "because",
 }
 
-APPLICATION_STATUSES = {"wishlist", "ready_to_apply", "applied", "interviewing", "offer", "rejected", "closed"}
+APPLICATION_STATUSES = {
+    "wishlist",
+    "ready_to_apply",
+    "applied",
+    "response_received",
+    "interviewing",
+    "offer",
+    "rejected",
+    "ghosted",
+    "closed",
+}
 APPLICATION_RECORD_FIELDS = [
     "id",
     "company",
@@ -250,13 +262,20 @@ class JobApplicationService:
         return self.master_resume_status()
 
     def capture_job_page(self, payload: Dict[str, Any]) -> Application:
+        payload = dict(payload)
+        record_id = str(payload.pop("record_id", "") or "").strip()
         payload = self._enrich_job_payload(payload, allow_fetch=False)
-        company = str(payload.get("company") or "unknown-company")
-        role = str(payload.get("role") or "unknown-role")
-        company_slug = _slugify(company)
-        role_slug = _slugify(role)
-        application_id = f"{company_slug}/{self.today.isoformat()}-{role_slug}"
-        application_path = self.workspace / "companies" / company_slug / f"{self.today.isoformat()}-{role_slug}"
+        existing_record = self._capture_target_record(record_id, str(payload.get("url") or ""))
+        existing = existing_record or {}
+        company = str(payload.get("company") or existing.get("company") or "unknown-company")
+        role = str(payload.get("role") or existing.get("role") or "unknown-role")
+        if existing_record:
+            application_id = str(existing_record["id"])
+        else:
+            company_slug = _slugify(company)
+            role_slug = _slugify(role)
+            application_id = f"{company_slug}/{self.today.isoformat()}-{role_slug}"
+        application_path = self._application_path(application_id)
         application_path.mkdir(parents=True, exist_ok=True)
 
         selected_profile, match = self._select_resume_for_job(payload)
@@ -273,16 +292,38 @@ class JobApplicationService:
                 "id": application_id,
                 "company": company,
                 "role": role,
-                "status": "wishlist",
-                "applicationUrl": str(payload.get("url") or ""),
-                "location": str(payload.get("location") or ""),
-                "salaryRange": str(payload.get("salaryRange") or ""),
-                "source": "Chrome capture",
-                "notes": str(payload.get("description") or "")[:1000],
+                "status": str(existing.get("status") or "wishlist"),
+                "applicationUrl": str(payload.get("url") or "") or str(existing.get("applicationUrl") or ""),
+                "location": str(payload.get("location") or "") or str(existing.get("location") or ""),
+                "salaryRange": str(payload.get("salaryRange") or "") or str(existing.get("salaryRange") or ""),
+                "source": str(existing.get("source") or "") or "Chrome capture",
+                "notes": str(payload.get("description") or "")[:1000] or str(existing.get("notes") or ""),
             }
         )
 
         return Application(id=application_id, path=application_path)
+
+    def _capture_target_record(self, record_id: str, url: str) -> Optional[Dict[str, Any]]:
+        if not record_id:
+            return None
+
+        def addressable(record: Dict[str, Any]) -> bool:
+            return "/" in str(record.get("id") or "")
+
+        records = self._load_application_records()
+        for record in records:
+            if record["id"] == record_id and addressable(record):
+                return record
+        normalized_url = url.strip()
+        if normalized_url:
+            for record in records:
+                if (
+                    str(record.get("applicationUrl") or "").strip() == normalized_url
+                    and str(record.get("status") or "") == "wishlist"
+                    and addressable(record)
+                ):
+                    return record
+        return None
 
     def generate_application(self, application_id: str, template: str) -> GeneratedArtifacts:
         application_path = self._application_path(application_id)
@@ -298,23 +339,31 @@ class JobApplicationService:
         else:
             resume_text = _build_resume_text(profile, job_page, template, match)
             cover_letter_text = _build_cover_letter_text(profile, job_page, match)
+        email_text = _generate_email_with_provider(self.answer_provider, job_page, profile, match)
+        if not email_text:
+            email_text = _build_email_text(profile, job_page, match)
+        email_text = "\n".join(_clean_ai_phrases(line) for line in email_text.splitlines())
+
         resume_docx = application_path / "resume.docx"
         cover_letter_docx = application_path / "cover-letter.docx"
         resume_text_path = application_path / "resume.txt"
         cover_letter_text_path = application_path / "cover-letter.txt"
         match_report_path = application_path / "match-report.json"
+        email_path = application_path / "email.txt"
 
         _write_docx(resume_docx, resume_text)
         _write_docx(cover_letter_docx, cover_letter_text)
         resume_text_path.write_text(resume_text, encoding="utf-8")
         cover_letter_text_path.write_text(cover_letter_text, encoding="utf-8")
         match_report_path.write_text(json.dumps(match, indent=2), encoding="utf-8")
+        email_path.write_text(email_text, encoding="utf-8")
         answers_path = self.generate_answers(application_id)
 
         return GeneratedArtifacts(
             resume_docx=resume_docx,
             cover_letter_docx=cover_letter_docx,
             answers_path=answers_path,
+            email_path=email_path,
         )
 
     def generate_answers(self, application_id: str) -> Path:
@@ -449,6 +498,17 @@ class JobApplicationService:
             "skipped": skipped,
         }
 
+    def list_pending_wishlist_records(self) -> List[Dict[str, str]]:
+        pending: List[Dict[str, str]] = []
+        for record in self.list_application_records():
+            if str(record.get("status") or "") != "wishlist":
+                continue
+            url = str(record.get("applicationUrl") or "").strip()
+            if not url:
+                continue
+            pending.append({"id": str(record["id"]), "applicationUrl": url})
+        return pending
+
     def list_templates(self) -> List[Dict[str, str]]:
         return [
             {
@@ -581,6 +641,7 @@ class JobApplicationService:
             "previews": {
                 "resume": read_text_or_empty("resume.txt"),
                 "cover_letter": read_text_or_empty("cover-letter.txt"),
+                "email": read_text_or_empty("email.txt"),
             },
             "documents": {
                 "resume_docx": workspace_url("resume.docx"),
@@ -992,8 +1053,35 @@ def _is_fetchable_url(url: str) -> bool:
     try:
         address = ipaddress.ip_address(hostname)
     except ValueError:
-        return True
-    return not (address.is_loopback or address.is_private or address.is_link_local)
+        return _resolves_to_public_addresses_only(hostname)
+    return _is_public_address(address)
+
+
+def _resolves_to_public_addresses_only(hostname: str) -> bool:
+    try:
+        results = socket.getaddrinfo(hostname, None)
+    except OSError:
+        return False
+    if not results:
+        return False
+    for result in results:
+        try:
+            address = ipaddress.ip_address(result[4][0])
+        except ValueError:
+            return False
+        if not _is_public_address(address):
+            return False
+    return True
+
+
+def _is_public_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return not (
+        address.is_loopback
+        or address.is_private
+        or address.is_link_local
+        or address.is_reserved
+        or address.is_multicast
+    )
 
 
 def _html_to_text(value: str) -> str:
@@ -1241,6 +1329,71 @@ def _build_cover_letter_text(
         f"{name}"
     )
     return "\n".join(_clean_ai_phrases(paragraph) for paragraph in body.split("\n"))
+
+
+def _generate_email_with_provider(
+    answer_provider: Optional[AnswerProvider],
+    job_page: Dict[str, Any],
+    profile: Dict[str, Any],
+    match: Dict[str, Any],
+) -> Optional[str]:
+    if answer_provider is None:
+        return None
+    generator = getattr(answer_provider, "generate_application_email", None)
+    if not callable(generator):
+        return None
+    try:
+        email = generator(job_page, profile, match)
+    except Exception:
+        return None
+    if not isinstance(email, str) or not email.strip():
+        return None
+    return email.strip()
+
+
+def _build_email_text(
+    profile: Dict[str, Any],
+    job_page: Dict[str, Any],
+    match: Dict[str, Any],
+) -> str:
+    name = str(profile.get("name", "Candidate"))
+    company = str(job_page.get("company", "the company"))
+    role = str(job_page.get("role", "the role"))
+    matched = [str(keyword) for keyword in (match.get("matched_keywords") or [])]
+    raw_text = str(profile.get("raw_text") or "")
+    top_keywords = [_display_keyword(keyword, raw_text) for keyword in matched[:3]]
+    contact = profile.get("contact") or {}
+    contact_bits = [
+        str(part)
+        for part in [contact.get("email"), contact.get("phone"), *(contact.get("links") or [])]
+        if part
+    ]
+
+    if top_keywords:
+        evidence_sentence = (
+            f"My background includes hands-on work with {', '.join(top_keywords)}, "
+            "which lines up with what the posting asks for."
+        )
+    else:
+        evidence_sentence = str(profile.get("summary") or "My saved resume covers the relevant background.")
+
+    lines = [
+        f"Subject: Application for {role} - {name}",
+        "",
+        f"Dear {company} hiring team,",
+        "",
+        f"I would like to apply for the {role} position at {company}.",
+        "",
+        evidence_sentence,
+        "",
+        "My tailored resume and cover letter are attached. "
+        "I would welcome the chance to discuss the role further.",
+        "",
+        "Best regards,",
+        name,
+    ]
+    lines.extend(contact_bits)
+    return "\n".join(lines)
 
 
 def _build_answers(job_page: Dict[str, Any], profile: Dict[str, Any]) -> List[Dict[str, str]]:
