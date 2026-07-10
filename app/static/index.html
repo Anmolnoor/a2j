@@ -95,7 +95,11 @@
         </section>
 
         <section id="applicationsPage" class="page" data-page-panel="applications" hidden>
-          <section class="table-pane" aria-label="Application list">
+          <div class="view-toggle" role="group" aria-label="Applications view">
+            <button id="tableViewButton" type="button" class="active">Table</button>
+            <button id="boardViewButton" type="button">Board</button>
+          </div>
+          <section id="tableView" class="table-pane" aria-label="Application list">
             <form id="filterForm" class="filters">
               <label>
                 Search
@@ -116,9 +120,11 @@
                   <option value="wishlist">Wishlist</option>
                   <option value="ready_to_apply">Ready to Apply</option>
                   <option value="applied">Applied</option>
+                  <option value="response_received">Response Received</option>
                   <option value="interviewing">Interviewing</option>
                   <option value="offer">Offer</option>
                   <option value="rejected">Rejected</option>
+                  <option value="ghosted">Ghosted</option>
                   <option value="closed">Closed</option>
                 </select>
               </label>
@@ -154,6 +160,7 @@
               </table>
             </div>
           </section>
+          <div id="boardView" hidden></div>
         </section>
 
         <section id="detailsPage" class="page detail-page" data-page-panel="details" hidden>
@@ -182,9 +189,11 @@
                   <option value="wishlist">Wishlist</option>
                   <option value="ready_to_apply">Ready to Apply</option>
                   <option value="applied">Applied</option>
+                  <option value="response_received">Response Received</option>
                   <option value="interviewing">Interviewing</option>
                   <option value="offer">Offer</option>
                   <option value="rejected">Rejected</option>
+                  <option value="ghosted">Ghosted</option>
                   <option value="closed">Closed</option>
                 </select>
               </label>

@@ -1,5 +1,23 @@
 const API_BASE = "";
-const statuses = ["wishlist", "ready_to_apply", "applied", "interviewing", "offer", "rejected", "closed"];
+const statuses = [
+  "wishlist",
+  "ready_to_apply",
+  "applied",
+  "response_received",
+  "interviewing",
+  "offer",
+  "rejected",
+  "ghosted",
+  "closed",
+];
+const BOARD_COLUMNS = [
+  { title: "Wishlist", statuses: ["wishlist"] },
+  { title: "Ready to Apply", statuses: ["ready_to_apply"] },
+  { title: "Applied", statuses: ["applied"] },
+  { title: "Response", statuses: ["response_received"] },
+  { title: "Interviewing", statuses: ["interviewing"] },
+  { title: "Closed out", statuses: ["offer", "rejected", "ghosted", "closed"] },
+];
 
 let applications = [];
 let selectedId = "";
@@ -7,6 +25,7 @@ let workingApplication = null;
 let toastTimer = null;
 let activityLog = [];
 let processingWishlist = false;
+let applicationsView = "table";
 
 const els = {
   serviceStatus: document.getElementById("serviceStatus"),
@@ -28,6 +47,10 @@ const els = {
   pagePanels: document.querySelectorAll("[data-page-panel]"),
   activityLog: document.getElementById("activityLog"),
   applicationRows: document.getElementById("applicationRows"),
+  tableView: document.getElementById("tableView"),
+  boardView: document.getElementById("boardView"),
+  tableViewButton: document.getElementById("tableViewButton"),
+  boardViewButton: document.getElementById("boardViewButton"),
   filterForm: document.getElementById("filterForm"),
   applicationForm: document.getElementById("applicationForm"),
   detailTitle: document.getElementById("detailTitle"),
@@ -81,6 +104,7 @@ async function loadApplications(options = {}) {
   applications = data.applications || [];
   renderStats();
   renderTable();
+  renderBoard();
   if (selectedId) {
     const selected = applications.find((item) => item.id === selectedId);
     if (selected) {
@@ -136,6 +160,144 @@ function renderTable() {
     row.addEventListener("click", () => selectApplication(application.id));
     els.applicationRows.append(row);
   }
+}
+
+function setApplicationsView(view) {
+  applicationsView = view;
+  els.tableView.hidden = view !== "table";
+  els.boardView.hidden = view !== "board";
+  els.tableViewButton.classList.toggle("active", view === "table");
+  els.boardViewButton.classList.toggle("active", view === "board");
+}
+
+function isOverdueFollowUp(application) {
+  const today = new Date().toISOString().slice(0, 10);
+  return Boolean(
+    application.nextFollowUpDate &&
+      application.nextFollowUpDate < today &&
+      ["applied", "response_received"].includes(application.status)
+  );
+}
+
+function renderBoard() {
+  els.boardView.innerHTML = "";
+  const board = document.createElement("div");
+  board.className = "board";
+  for (const column of BOARD_COLUMNS) {
+    const cards = applications.filter((item) => column.statuses.includes(item.status));
+    const columnEl = document.createElement("section");
+    columnEl.className = "board-column";
+    const heading = document.createElement("h3");
+    heading.textContent = `${column.title} (${cards.length})`;
+    columnEl.append(heading);
+    if (!cards.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "No jobs here.";
+      columnEl.append(empty);
+    }
+    for (const application of cards) {
+      columnEl.append(boardCard(application, column));
+    }
+    board.append(columnEl);
+  }
+  els.boardView.append(board);
+}
+
+function boardCard(application, column) {
+  const card = document.createElement("article");
+  card.className = "board-card";
+
+  if (column.statuses.length > 1) {
+    const badge = document.createElement("span");
+    badge.className = `status-pill status-${application.status}`;
+    badge.textContent = formatStatus(application.status);
+    card.append(badge);
+  }
+
+  const title = document.createElement("strong");
+  title.textContent = application.company || "Unknown company";
+  card.append(title);
+
+  const role = document.createElement("div");
+  role.textContent = application.role || "Unknown role";
+  card.append(role);
+
+  if (application.source) {
+    const source = document.createElement("div");
+    source.className = "muted";
+    source.textContent = application.source;
+    card.append(source);
+  }
+
+  if (application.nextFollowUpDate) {
+    const today = new Date().toISOString().slice(0, 10);
+    const followUp = document.createElement("div");
+    followUp.className = application.nextFollowUpDate < today ? "board-followup overdue" : "board-followup muted";
+    followUp.textContent = `Follow-up ${application.nextFollowUpDate}`;
+    card.append(followUp);
+  }
+
+  if (isOverdueFollowUp(application)) {
+    const overdueRow = document.createElement("div");
+    overdueRow.className = "link-row";
+    const overdueBadge = document.createElement("span");
+    overdueBadge.className = "overdue-badge";
+    overdueBadge.textContent = "Overdue";
+    const suggestButton = document.createElement("button");
+    suggestButton.type = "button";
+    suggestButton.textContent = "Suggest: Ghosted?";
+    suggestButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      updateApplicationStatus(application.id, "ghosted").catch((error) => toast(error.message));
+    });
+    overdueRow.append(overdueBadge, suggestButton);
+    card.append(overdueRow);
+  }
+
+  const docs = document.createElement("div");
+  docs.className = "link-row";
+  docs.innerHTML = `${documentButton("Resume", application.resumeUrl)}${documentButton("Cover", application.coverLetterUrl)}`;
+  card.append(docs);
+
+  const hint = document.createElement("p");
+  hint.className = "board-hint muted";
+  hint.textContent = nextStepFor(application).text;
+  card.append(hint);
+
+  const statusLabel = document.createElement("label");
+  statusLabel.className = "board-status";
+  statusLabel.textContent = "Status";
+  const select = document.createElement("select");
+  for (const status of statuses) {
+    const option = document.createElement("option");
+    option.value = status;
+    option.textContent = formatStatus(status);
+    option.selected = status === application.status;
+    select.append(option);
+  }
+  select.addEventListener("click", (event) => event.stopPropagation());
+  select.addEventListener("change", (event) => {
+    event.stopPropagation();
+    updateApplicationStatus(application.id, select.value).catch((error) => toast(error.message));
+  });
+  statusLabel.append(select);
+  card.append(statusLabel);
+
+  card.addEventListener("click", () => selectApplication(application.id));
+  return card;
+}
+
+async function updateApplicationStatus(id, status) {
+  const updated = await api(`/api/tracker/applications/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status }),
+  });
+  setWorkingApplication(updated);
+  recordActivity(`Moved ${updated.company || "job"} to ${formatStatus(status)}`);
+  toast(`Status: ${formatStatus(status)}`);
+  await loadApplications();
 }
 
 function documentButton(label, value) {
@@ -377,8 +539,12 @@ function nextStepFor(application) {
         text: "Next: set a follow-up date so this application does not go stale.",
         actions: [{ label: "Follow up in 7 days", run: () => scheduleFollowUp(application.id) }, openDetails],
       };
+    case "response_received":
+      return { text: "Response received. Next: reply and schedule the next step.", actions: [openDetails] };
     case "interviewing":
       return { text: "Next: prep for the interview and log notes in Job Details after.", actions: [openDetails] };
+    case "ghosted":
+      return { text: "No response after follow-up. Close it out or send one last nudge.", actions: [openDetails] };
     case "offer":
       return { text: "Offer stage. Update the status once you decide.", actions: [openDetails] };
     default:
@@ -728,6 +894,7 @@ async function clearWorkspace() {
     setCurrentWorkLoading(false);
     renderStats();
     renderTable();
+    renderBoard();
     renderCurrentWork(null);
     showPage("overview");
     recordActivity("Workspace cleared");
@@ -803,6 +970,8 @@ for (const button of els.pageButtons) {
 
 els.resumeImportInput.addEventListener("change", (event) => importResume(event).catch((error) => toast(error.message)));
 els.copyEmailButton.addEventListener("click", () => copyEmailDraft().catch((error) => toast(error.message)));
+els.tableViewButton.addEventListener("click", () => setApplicationsView("table"));
+els.boardViewButton.addEventListener("click", () => setApplicationsView("board"));
 
 for (const option of document.querySelectorAll("select[name='status'] option")) {
   if (option.value && !statuses.includes(option.value)) {

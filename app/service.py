@@ -149,7 +149,17 @@ AI_PHRASE_REPLACEMENTS = {
     "due to the fact that": "because",
 }
 
-APPLICATION_STATUSES = {"wishlist", "ready_to_apply", "applied", "interviewing", "offer", "rejected", "closed"}
+APPLICATION_STATUSES = {
+    "wishlist",
+    "ready_to_apply",
+    "applied",
+    "response_received",
+    "interviewing",
+    "offer",
+    "rejected",
+    "ghosted",
+    "closed",
+}
 APPLICATION_RECORD_FIELDS = [
     "id",
     "company",
