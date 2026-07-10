@@ -173,6 +173,26 @@ class JobApplicationService:
             "resumes": index["resumes"],
         }
 
+    def delete_master_resume(self, resume_id: str) -> Dict[str, Any]:
+        index = self._ensure_master_index()
+        remaining = [item for item in index["resumes"] if item["id"] != resume_id]
+        if len(remaining) == len(index["resumes"]):
+            raise KeyError(resume_id)
+        shutil.rmtree(self.workspace / "master" / "resumes" / resume_id, ignore_errors=True)
+        index["resumes"] = remaining
+        if index.get("default_resume_id") == resume_id:
+            index["default_resume_id"] = remaining[0]["id"] if remaining else None
+        self._write_master_index(index)
+        return self.master_resume_status()
+
+    def set_default_resume(self, resume_id: str) -> Dict[str, Any]:
+        index = self._ensure_master_index()
+        if not any(item["id"] == resume_id for item in index["resumes"]):
+            raise KeyError(resume_id)
+        index["default_resume_id"] = resume_id
+        self._write_master_index(index)
+        return self.master_resume_status()
+
     def capture_job_page(self, payload: Dict[str, Any]) -> Application:
         payload = self._enrich_job_payload(payload, allow_fetch=False)
         company = str(payload.get("company") or "unknown-company")
@@ -630,6 +650,8 @@ class JobApplicationService:
             score = float(match["match_percentage"])
             if _focus_matches_job(profile.get("focus", ""), job_page):
                 score += 15.0
+            if item["id"] == index.get("default_resume_id"):
+                score += 5.0
             if score > best_score:
                 best_score = score
                 best_profile = profile

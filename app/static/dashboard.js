@@ -38,6 +38,8 @@ const els = {
   clearWorkspaceButton: document.getElementById("clearWorkspaceButton"),
   exportButton: document.getElementById("exportButton"),
   importInput: document.getElementById("importInput"),
+  resumeRows: document.getElementById("resumeRows"),
+  resumeImportInput: document.getElementById("resumeImportInput"),
   toast: document.getElementById("toast"),
 };
 
@@ -347,6 +349,71 @@ function renderActivityLog() {
   els.activityLog.innerHTML = activityLog.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
 }
 
+async function loadResumes() {
+  renderResumes(await api("/api/master-resume/status"));
+}
+
+function renderResumes(status) {
+  const resumes = status.resumes || [];
+  els.resumeRows.innerHTML = "";
+  if (!resumes.length) {
+    els.resumeRows.innerHTML =
+      '<tr><td colspan="5" class="muted">No resumes imported yet. Import one to enable package generation.</td></tr>';
+    return;
+  }
+  for (const resume of resumes) {
+    const isDefault = resume.id === status.default_resume_id;
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td><strong>${escapeHtml(resume.label || resume.id)}</strong><div class="muted">${escapeHtml(resume.filename || "")}</div></td>
+      <td>${escapeHtml(resume.focus || "general")}</td>
+      <td class="muted">${escapeHtml((resume.keywords || []).slice(0, 8).join(", "))}</td>
+      <td>${escapeHtml(resume.imported_at || "")}</td>
+      <td><div class="link-row">
+        ${isDefault
+          ? '<span class="status-pill status-ready_to_apply">Default</span>'
+          : `<button type="button" data-resume-default="${escapeHtml(resume.id)}">Set Default</button>`}
+        <button type="button" class="danger" data-resume-delete="${escapeHtml(resume.id)}">Delete</button>
+      </div></td>
+    `;
+    els.resumeRows.append(row);
+  }
+}
+
+async function importResume(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) {
+    return;
+  }
+  const body = new FormData();
+  body.append("file", file);
+  await api("/api/master-resume/import", { method: "POST", body });
+  recordActivity(`Imported resume ${file.name}`);
+  toast(`Imported ${file.name}`);
+  await loadResumes();
+  event.target.value = "";
+}
+
+async function setDefaultResume(resumeId) {
+  const status = await api("/api/master-resume/default", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ resume_id: resumeId }),
+  });
+  renderResumes(status);
+  toast("Default resume updated");
+}
+
+async function deleteResume(resumeId) {
+  if (!window.confirm("Delete this saved resume?")) {
+    return;
+  }
+  const status = await api(`/api/master-resume/${encodeURIComponent(resumeId)}`, { method: "DELETE" });
+  renderResumes(status);
+  recordActivity("Deleted saved resume");
+  toast("Resume deleted");
+}
+
 function openDocumentValue(value) {
   if (!value) {
     toast("No link or path saved");
@@ -433,6 +500,18 @@ function handleDocumentAction(event) {
   const copyButton = event.target.closest("[data-copy]");
   if (copyButton) {
     copyDocumentPath(copyButton.dataset.copy).catch((error) => toast(error.message));
+    return;
+  }
+
+  const defaultResumeButton = event.target.closest("[data-resume-default]");
+  if (defaultResumeButton) {
+    setDefaultResume(defaultResumeButton.dataset.resumeDefault).catch((error) => toast(error.message));
+    return;
+  }
+
+  const deleteResumeButton = event.target.closest("[data-resume-delete]");
+  if (deleteResumeButton) {
+    deleteResume(deleteResumeButton.dataset.resumeDelete).catch((error) => toast(error.message));
   }
 }
 
@@ -560,8 +639,15 @@ els.importInput.addEventListener("change", (event) => importApplications(event).
 document.addEventListener("click", handleDocumentAction);
 
 for (const button of els.pageButtons) {
-  button.addEventListener("click", () => showPage(button.dataset.pageTarget));
+  button.addEventListener("click", () => {
+    showPage(button.dataset.pageTarget);
+    if (button.dataset.pageTarget === "resumes") {
+      loadResumes().catch((error) => toast(error.message));
+    }
+  });
 }
+
+els.resumeImportInput.addEventListener("change", (event) => importResume(event).catch((error) => toast(error.message)));
 
 for (const option of document.querySelectorAll("select[name='status'] option")) {
   if (option.value && !statuses.includes(option.value)) {

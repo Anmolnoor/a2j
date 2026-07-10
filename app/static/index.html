@@ -20,6 +20,7 @@
           <button class="side-nav-button active" type="button" data-page-target="overview" aria-current="page">Overview</button>
           <button class="side-nav-button" type="button" data-page-target="applications">Applications</button>
           <button class="side-nav-button" type="button" data-page-target="details">Job Details</button>
+          <button class="side-nav-button" type="button" data-page-target="resumes">Resumes</button>
         </nav>
         <div class="sidebar-footer">
           <span>Workspace</span>
@@ -238,9 +239,38 @@
             </form>
           </aside>
         </section>
+        <section id="resumesPage" class="page" data-page-panel="resumes" hidden>
+          <section class="table-pane" aria-label="Saved resumes">
+            <form class="filters" onsubmit="return false;">
+              <label class="import-control">
+                Import Resume
+                <input id="resumeImportInput" type="file" accept=".pdf,.docx,.md,.txt" />
+              </label>
+              <span class="muted">PDF, DOCX, Markdown, or text. The best variant is auto-selected per job; Default wins ties.</span>
+            </form>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Resume</th>
+                    <th>Focus</th>
+                    <th>Keywords</th>
+                    <th>Imported</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="resumeRows">
+                  <tr>
+                    <td colspan="5" class="muted">No resumes imported yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </section>
       </main>
     </div>
     <div id="toast" role="status" aria-live="polite"></div>
-    <script src="/static/dashboard.js?v=20260606-no-auto"></script>
+    <script src="/static/dashboard.js?v=20260710-resumes"></script>
   </body>
 </html>

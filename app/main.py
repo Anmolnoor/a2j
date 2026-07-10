@@ -80,6 +80,20 @@ def create_app() -> FastAPI:
             "profile": master.profile,
         }
 
+    @api.delete("/api/master-resume/{resume_id}")
+    def delete_master_resume(resume_id: str) -> Dict[str, Any]:
+        try:
+            return service.delete_master_resume(resume_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="resume not found") from exc
+
+    @api.post("/api/master-resume/default")
+    def set_default_resume(payload: Dict[str, Any]) -> Dict[str, Any]:
+        try:
+            return service.set_default_resume(str(payload.get("resume_id") or ""))
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="resume not found") from exc
+
     @api.post("/api/job-pages/capture")
     def capture_job_page(payload: Dict[str, Any]) -> Dict[str, Any]:
         application = service.capture_job_page(payload)
