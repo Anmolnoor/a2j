@@ -99,14 +99,11 @@ The project has moved beyond a one-page extension into a fuller local applicatio
 
 ## V2
 
-- Local non-Docker dev setup is incomplete.
-- Improve the no-Docker developer path with a documented virtual environment, dependency install, and local run command.
+- Local non-Docker dev setup is documented in the README (venv, dependency install, local run command).
 
 ## Next Priorities
 
 - Improve the quality of generated resume and cover-letter content from real job pages.
-- Make match reports more visible in the dashboard.
-- Make resume variant management easier from the UI.
 - Tighten the current-work flow so the next application step is obvious.
 - Improve handling for messy job descriptions and application forms.
 - Add better user-facing errors when Ollama, Docker, or workspace setup is missing.

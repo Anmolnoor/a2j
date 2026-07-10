@@ -63,6 +63,16 @@ Do not commit `.env`. Docker Compose passes these values into the service at run
 4. Select the `extension/` directory from this repo.
 5. Open a job application page and click the extension icon.
 
+## Local Development (no Docker)
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+JOB_WORKSPACE=./job-workspace .venv/bin/uvicorn app.main:app --port 8765
+```
+
+Leave `OLLAMA_BASE_URL` unset to use the deterministic local fallback instead of an AI provider.
+
 ## Local Test Command
 
 ```bash

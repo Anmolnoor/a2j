@@ -51,11 +51,13 @@ class ProjectScaffoldTest(unittest.TestCase):
         self.assertIn("chrome.storage.local.set", popup_js)
         self.assertIn('message.type === "insert-answer"', content_js)
 
-    def test_non_docker_dev_setup_is_v2_scope(self) -> None:
+    def test_non_docker_dev_setup_is_documented(self) -> None:
         goals = (ROOT / "PROJECT_GOALS.md").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
         self.assertIn("## V2", goals)
-        self.assertIn("Local non-Docker dev setup is incomplete.", goals)
+        self.assertIn("## Local Development (no Docker)", readme)
+        self.assertIn("python3 -m venv .venv", readme)
 
 
 if __name__ == "__main__":
