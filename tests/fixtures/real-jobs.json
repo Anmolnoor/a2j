@@ -1,0 +1,29 @@
+[
+  {
+    "company": "Shef",
+    "role": "Software Engineer (Fullstack)",
+    "applicationUrl": "https://www.ycombinator.com/companies/shef/jobs/6FZbpZt-senior-software-engineer-fullstack",
+    "location": "San Francisco, CA (hybrid)",
+    "salaryRange": "$100,000 - $130,000 USD",
+    "source": "ycombinator.com",
+    "notes": "Shef is an online marketplace connecting home-based, food safety certified cooks with customers. Develop features benefiting both consumers and chef-entrepreneurs, execute with emphasis on speed and throughput, track and refine feature performance through monitoring, and apply product thinking to define feature requirements. Required: React, TypeScript, Node.js, GraphQL, PostgreSQL, 3+ years of professional software development experience. Strong ownership mindset and end-to-end product thinking from data analysis through launch."
+  },
+  {
+    "company": "Later",
+    "role": "Staff Engineer (Product)",
+    "applicationUrl": "https://job-boards.greenhouse.io/later/jobs/8532441002",
+    "location": "Vancouver, BC (hybrid)",
+    "salaryRange": "$170,000 - $200,000 CAD",
+    "source": "greenhouse.io",
+    "notes": "Later builds an intelligent influencer marketing platform. Scope and lead large-scale technical projects, design scalable systems across frontend and backend, deliver production-grade features, and mentor junior engineers. Required: strong React and TypeScript expertise, Node.js backend proficiency, SQL and NoSQL databases (MySQL, DynamoDB), API integration experience, AWS or equivalent cloud infrastructure, system design and performance optimization, Git, CI/CD pipelines, Docker (Kubernetes preferred), automated testing. Nice to have: social platform experience, accessibility standards, AI-powered development tools."
+  },
+  {
+    "company": "Brex",
+    "role": "Senior Software Engineer, Frontend",
+    "applicationUrl": "https://www.brex.com/careers/8536763002?gh_jid=8536763002",
+    "location": "Vancouver, BC",
+    "salaryRange": "$192,000 - $240,000 CAD",
+    "source": "greenhouse.io",
+    "notes": "Create and maintain products and features across the Brex financial platform stack with a primary focus on frontend. Collaborate with engineers to build new features, partner with customer-facing teams, design experiments enhancing customer experience, and manage problems end to end considering user experience, data models, scalability, and metrics. Required: 7+ years with modern frontend technologies including ES6+, React, TypeScript, and Webpack; client-side architecture and testing expertise. Bonus: full-stack experience, React Native mobile development."
+  }
+]
