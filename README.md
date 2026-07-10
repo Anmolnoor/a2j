@@ -14,6 +14,12 @@ Chrome extension plus a Dockerized Python service for creating local, tailored j
 - Drafts answers with Ollama when available, with deterministic local fallback.
 - Inserts selected answers into website fields only after a user click.
 
+## What v2 Adds
+
+- **Outreach email draft**: every generated package includes `email.txt`, a short application email grounded in your resume evidence; the dashboard shows it with a "Copy email" button so you can paste it into your own mail client (nothing is ever sent for you).
+- **Board view**: the Applications page has a **Table | Board** toggle; the board groups applications into Wishlist, Ready to Apply, Applied, Response, Interviewing, and a combined Closed out column, with a per-card status dropdown and an overdue follow-up badge that can *suggest* marking a job as ghosted (only a click of yours changes the status).
+- **Capture wishlist in browser**: a popup button that opens each pending wishlist URL in a background tab, waits for the page to render, captures it with the content script, and updates the existing wishlist record - so JS-heavy job boards (Workday and similar) get real descriptions instead of the empty shell a plain server-side fetch returns.
+
 It does not auto-submit applications and does not perform automated job search.
 
 ## Run the Service
@@ -62,6 +68,15 @@ Do not commit `.env`. Docker Compose passes these values into the service at run
 3. Click **Load unpacked**.
 4. Select the `extension/` directory from this repo.
 5. Open a job application page and click the extension icon.
+
+### Extension Permissions
+
+- `activeTab`: grants temporary access to the tab you invoked the popup on, so capture and answer insertion work on the page you are looking at.
+- `storage`: remembers which application id belongs to which job URL so the popup can reload your generated answers.
+- `scripting`: the content script is no longer injected into every page; the popup injects it on demand only when you click a capture or insert action.
+- `tabs`: needed by "Capture wishlist in browser" to open each wishlist URL in a background tab, watch for it to finish loading, and close it afterwards.
+- `host_permissions` for `http://*/*` and `https://*/*`: used only during a user-initiated "Capture wishlist in browser" run, because Chrome does not allow script injection into background-created tabs under `activeTab` alone; the extension never injects anything unless you click a button.
+- `host_permissions` for `127.0.0.1:8000` / `localhost:8000`: lets the popup talk to the local backend API.
 
 ## Local Development (no Docker)
 
