@@ -1,16 +1,16 @@
 Anmol Noor
-Full-Stack Software Engineer
+Full-Stack Software Developer
 Vancouver, BC | anmolnoor59@gmail.com | github.com/Anmolnoor
 
 Summary
-Full-stack engineer building web and mobile products across the MERN stack, React Native, and real-time systems. Founder of Dynamic Nexus Solutions and Chain Commerce. Ships end to end: API design, data modeling, frontend, deployment, and monitoring.
+Full-stack developer building web and mobile products across the MERN stack, React Native, and real-time systems. Founder of Dynamic Nexus Solutions and Chain Commerce. Ships end to end: API design, data modeling, frontend, deployment, and monitoring.
 
 Core Skills
 JavaScript, TypeScript, React, Next.js, Node, Express, MongoDB, PostgreSQL, React Native, WebRTC, WebSocket, Solana, Web3, Docker, AWS, CI/CD, REST, GraphQL, HTML, CSS, Tailwind, Git, Python, FastAPI
 
 Experience
 
-Founder & Lead Engineer, Dynamic Nexus Solutions - Vancouver, BC (2021 - Present)
+Founder & Lead Developer, Dynamic Nexus Solutions - Vancouver, BC (2021 - Present)
 - Built and shipped full-stack client products on the MERN stack from requirements to production.
 - Developed real-time video and chat features with WebRTC and WebSocket for client platforms.
 - Led React Native mobile builds for iOS and Android, sharing TypeScript code with web frontends.
